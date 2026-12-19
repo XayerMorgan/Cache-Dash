@@ -7,7 +7,8 @@ import {
   formatDistance,
   formatTriggerRadius,
   computeComboMultiplier,
-  parseAndValidateGcache
+  parseAndValidateGcache,
+  appendTrailPoint
 } from '../src/geo.js';
 import { crc32, mergeSettings, createDefaultSettings, generateExportData, state } from '../src/store.js';
 import { generateRandomCaches } from '../src/random_caches.js';
@@ -128,4 +129,29 @@ test('generateRandomCaches handles large scatter (500 caches) within bounding ra
     const dist = calculateDistanceMiles(39.09, -96.71, c.lat, c.lng);
     assert.ok(dist <= 1.08 && dist >= 0.1, `Expected distance in [0.1, 1.08], got ${dist}`);
   }
+});
+
+test('appendTrailPoint filters GPS micro-jitter and accumulates valid distance', () => {
+  const trail = [];
+  const first = appendTrailPoint(trail, 39.09, -96.71);
+  assert.equal(first.added, true);
+  assert.equal(first.deltaMiles, 0);
+  assert.equal(trail.length, 1);
+
+  // Tiny jitter (~3 ft) should be ignored
+  const jitter = appendTrailPoint(trail, 39.090008, -96.71);
+  assert.equal(jitter.added, false);
+  assert.equal(jitter.deltaMiles, 0);
+  assert.equal(trail.length, 1);
+
+  // Real step (~365 ft = 0.001 deg lat ~ 0.069 mi) should be recorded
+  const step = appendTrailPoint(trail, 39.091, -96.71);
+  assert.equal(step.added, true);
+  assert.ok(step.deltaMiles > 0.06 && step.deltaMiles < 0.08);
+  assert.equal(trail.length, 2);
+
+  // Invalid coords safely ignored
+  const bad = appendTrailPoint(trail, NaN, -96.71);
+  assert.equal(bad.added, false);
+  assert.equal(trail.length, 2);
 });

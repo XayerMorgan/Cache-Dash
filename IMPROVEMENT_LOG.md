@@ -61,6 +61,7 @@
 ## Playbook (Recursive Process Improvements)
 - **Baseline Rule:** Always test both desktop (`1280x800`) and mobile (`390x844`) viewports in the live browser and inspect actual screenshots before scoring UX or visual craft.
 - **Pass 1 Lesson:** Testing the *interaction claim* of a UI banner ("Tap the map or drag the pin to fine-tune position") exposed a hidden blocking backdrop bug (`#drawer-backdrop` intercepts map clicks and dismisses the Add Cache drawer). **New Playbook Rule:** For every instructional banner or hint in the UI, explicitly test the exact user gesture it promises in the browser.
+- **Pass 2 Lesson:** Inspecting the actual `step_88_shot_1.png` screenshot of the new left-docked Cache Designer revealed a 68px horizontal overlap with the centered top Mission Header (`left: 320px` vs drawer `right: 388px`) that functional tests alone didn't fail on. **New Playbook Rule:** Whenever introducing a non-modal floating panel, check its bounding box against *all* persistent HUD chrome at `1280x800` and `390x844`.
 
 ---
 
@@ -104,4 +105,52 @@
 | 8 | Accessibility | 7 | 7 | 0 | Unchanged in Pass 1 (targeted in Pass 3). |
 | 9 | Identity | 7 | 7 | 0 | Unchanged in Pass 1. |
 | 10 | Wow | 5 | 5 | 0 | Targeted in Pass 2. |
+
+---
+
+## Pass 2: Interactive Map Designer, Undo Flow, Live Trail & Capture Burst (2026-12-19)
+
+### Critique Summary (5 Seats)
+- **Confused new user:** The `Add Geocache` drawer promised *"Tap the map or drag the pin to fine-tune position"*, yet its full-screen modal backdrop intercepted every map click and closed the drawer.
+- **Impatient expert:** Deleting a single cache forced a blocking `"Delete Cache?"` modal instead of instant deletion with Undo.
+- **Art director:** Securing a cache only showed a plain bottom toast — no map-space visual celebration or route trail showing where the player actually walked/ran.
+- **Performance engineer:** Live breadcrumb tracking needed jitter filtering (`< 15 ft`) so stationary GPS noise never bloats polyline points or inflates distance.
+- **Competitor:** Modern outdoor apps show live GPS trails, total distance covered, and master audio volume controls.
+
+### Changes Shipped
+1. **Non-Blocking Interactive Cache Designer (`src/style.css`, `src/main.js`, `index.html`):**
+   - Left-docked `372px` floating panel on desktop (`>= 768px`) and compact `52dvh` lower sheet on mobile with no blocking backdrop (`aria-modal="false"`).
+   - Map remains fully clickable and draggable while designing or editing a cache.
+2. **Instant Delete with 6-Second Undo Toast (`src/main.js`, `src/style.css`):**
+   - Upgraded `showToast()` to support inline action buttons (`.toast-action-btn`).
+   - Deleting a cache removes it immediately and offers a 1-tap `Undo` button to restore it cleanly.
+3. **Signature Capture Shockwave & Live GPS Breadcrumb Trail (`src/geo.js`, `src/main.js`, `src/style.css`, `src/store.js`):**
+   - Added `appendTrailPoint()` with `15 ft` (`0.0028 mi`) jitter filtering and live emerald polyline (`runTrailLayer`) + distance tracking (`distanceMiles`) shown on Victory screen & Share Results.
+   - Added `spawnCaptureBurst()` animated emerald/gold shockwave ring + floating `+pts · combo!` callout on the map and HUD score badge pulse (with `prefers-reduced-motion` support).
+4. **Master Audio Volume Control & Refined Palette (`index.html`, `src/store.js`, `src/main.js`):**
+   - Added `soundVolume` (`0.7` default) and an **Audio Volume** slider (`10%–100%`) in Rules & Settings, scaling all tones and alarms consistently, plus pitch-varied `playTargetLockTick()`.
+
+### Verification Evidence
+- **Unit Tests:** `9/9` passing in `78.3 ms` (added `appendTrailPoint` jitter filtering & distance accumulation tests).
+- **Production Build:** `vite build` passes in `255 ms`, `0` console errors.
+- **Live Browser (`1280x800`):**
+  - Left-docked Cache Designer (`step_88_shot_1.png`): clicking `(850, 420)` kept drawer open, moved cobalt draft pin to `(828, 398)`, and updated Lat/Lng inputs live.
+  - Instant Delete & Undo (`step_95_shot_1.png`): deleted `"Pass2 Test Pin"` with zero modal, Undo restored it (`10 → 11 Caches`).
+  - Settings Audio Volume slider (`step_103_shot_1.png`): visible at `70%` under Sound Effects.
+  - Live GPS Breadcrumb Trail (`step_107_shot_1.png`): green polyline (`#16a34a`) connected all 3 Indoor Test Mode steps while HUD & tether updated live.
+  - **Discovered for Pass 3:** Left-docked Cache Designer overlaps the left 68px of the centered top Mission Header (`step_88_shot_1.png`); audio playback itself remains UNVERIFIED in headless browser.
+
+### Scorecard After Pass 2
+| # | Dimension | Baseline | Pass 1 | Pass 2 | Delta | Evidence |
+|---|-----------|----------|--------|--------|-------|----------|
+| 1 | Core value | 7 | 8 | 9 | +1 | Interactive map pin placement actually works as advertised; live GPS trail + distance tracking added. |
+| 2 | User experience | 6 | 7 | 8 | +1 | Instant delete + Undo verified; non-blocking designer verified (68px header overlap queued for Pass 3). |
+| 3 | Visual craft | 7 | 7 | 8 | +1 | Live emerald trail, capture shockwave & floating score callout, clean left-docked studio panel. |
+| 4 | Sound and feedback | 5 | 5 | 5 | 0 | Master volume slider (`70%`) and pitch-varied lock ticks shipped & UI-verified; audible output UNVERIFIED in headless browser (capped at 5 per Rule 2). |
+| 5 | Performance | 8 | 8 | 8 | 0 | `255 ms` build, `0` console errors, O(1) incremental `addLatLng` trail with 15 ft jitter filter. |
+| 6 | Code health | 5 | 7 | 7 | 0 | `9/9` unit tests passing in `78 ms`; `appendTrailPoint` extracted into pure `src/geo.js`. |
+| 7 | Reliability | 6 | 8 | 8 | 0 | Undo recovery prevents accidental single-cache loss; jitter filter protects distance math. |
+| 8 | Accessibility | 7 | 7 | 7 | 0 | `aria-modal="false"` on non-blocking designer, `prefers-reduced-motion` on capture animations; focus trapping queued for Pass 3. |
+| 9 | Identity | 7 | 7 | 8 | +1 | Live route trail + cobalt studio pin + capture shockwave give unmistakable tactical field-instrument identity. |
+| 10 | Wow | 5 | 5 | 8 | +3 | Live green GPS trail painting behind you + animated capture shockwave & floating score pop. |
 

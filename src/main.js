@@ -17,7 +17,8 @@ import {
   bearingToCardinal,
   formatDistance as formatDistanceWithUnits,
   formatTriggerRadius as formatTriggerRadiusWithUnits,
-  computeComboMultiplier
+  computeComboMultiplier,
+  appendTrailPoint
 } from './geo.js';
 import { marked } from 'marked';
 import faqRaw from '../FAQ.md?raw';
@@ -83,6 +84,8 @@ let adversaryDangerCircle = null;
 let targetTetherLayer = null;
 let targetRadiusCircle = null;
 let sequenceRouteLayer = null;
+let runTrailLayer = null;
+let runTrailPoints = [];
 
 let gameTimerInterval = null;
 let sonarTimeout = null;
@@ -134,27 +137,47 @@ function formatTriggerRadius(feet) {
   return formatTriggerRadiusWithUnits(feet, state.settings.units || 'imperial');
 }
 
-// --- Toast Notifications (Replaces all browser alert() calls) ---
-function showToast(message, type = 'info', durationMs = 3400) {
+// --- Toast Notifications (Replaces all browser alert() calls, supports Undo actions) ---
+function showToast(message, type = 'info', durationMs = 3400, action = null) {
   const container = document.getElementById('toast-container');
   if (!container) return;
 
   const toast = document.createElement('div');
   toast.className = `toast ${type}`;
   toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
-  toast.textContent = message;
+
+  const msgSpan = document.createElement('span');
+  msgSpan.textContent = message;
+  toast.appendChild(msgSpan);
+
+  let dismissed = false;
+  const dismiss = () => {
+    if (dismissed) return;
+    dismissed = true;
+    toast.style.opacity = '0';
+    toast.style.transform = 'translateY(8px)';
+    toast.style.transition = 'opacity 0.2s ease, transform 0.2s ease';
+    setTimeout(() => toast.remove(), 220);
+  };
+
+  if (action && typeof action.onClick === 'function') {
+    const actionBtn = document.createElement('button');
+    actionBtn.type = 'button';
+    actionBtn.className = 'toast-action-btn';
+    actionBtn.textContent = action.label || 'Undo';
+    actionBtn.addEventListener('click', () => {
+      action.onClick();
+      dismiss();
+    });
+    toast.appendChild(actionBtn);
+  }
 
   container.appendChild(toast);
   while (container.children.length > 3) {
     container.firstElementChild.remove();
   }
 
-  setTimeout(() => {
-    toast.style.opacity = '0';
-    toast.style.transform = 'translateY(8px)';
-    toast.style.transition = 'opacity 0.2s ease, transform 0.2s ease';
-    setTimeout(() => toast.remove(), 220);
-  }, durationMs);
+  setTimeout(dismiss, durationMs);
 }
 
 // --- Non-blocking GPS Pill ---
@@ -206,23 +229,35 @@ function getAudioContext() {
   return globalAudioCtx;
 }
 
+function getMasterVolume() {
+  const v = Number(state.settings.soundVolume);
+  return Number.isFinite(v) ? Math.max(0.05, Math.min(1, v)) : 0.7;
+}
+
 function playTone(freq, duration = 0.18, type = 'sine', volume = 0.08, delay = 0) {
   if (!state.settings.soundEnabled) return;
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
+    const scaledVol = Math.max(0.002, volume * getMasterVolume());
     const start = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, start);
-    gain.gain.setValueAtTime(volume, start);
+    gain.gain.setValueAtTime(scaledVol, start);
     gain.gain.exponentialRampToValueAtTime(0.0008, start + duration);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(start);
     osc.stop(start + duration + 0.02);
   } catch (_) {}
+}
+
+function playTargetLockTick() {
+  const jitter = 0.96 + Math.random() * 0.08;
+  playTone(620 * jitter, 0.06, 'sine', 0.05, 0);
+  playTone(840 * jitter, 0.08, 'triangle', 0.045, 0.045);
 }
 
 function playCaptureChime(combo = 1) {
@@ -247,7 +282,7 @@ function playRedAlert() {
     osc.type = 'square';
     osc.frequency.setValueAtTime(780, ctx.currentTime);
     osc.frequency.setValueAtTime(560, ctx.currentTime + 0.12);
-    gain.gain.setValueAtTime(0.05, ctx.currentTime);
+    gain.gain.setValueAtTime(Math.max(0.005, 0.06 * getMasterVolume()), ctx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.36);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -368,8 +403,16 @@ function openDrawerById(id) {
   activeDrawerId = id;
   drawer.classList.add('open');
   drawer.setAttribute('aria-hidden', 'false');
-  backdrop.classList.add('active');
-  backdrop.setAttribute('aria-hidden', 'false');
+
+  // Keep map interactive when placing/editing a cache pin
+  const isInteractiveMapDrawer = id === 'designer-drawer';
+  if (!isInteractiveMapDrawer) {
+    backdrop.classList.add('active');
+    backdrop.setAttribute('aria-hidden', 'false');
+  } else {
+    backdrop.classList.remove('active');
+    backdrop.setAttribute('aria-hidden', 'true');
+  }
 
   if (id === 'roster-drawer') renderRoster();
   if (id === 'settings-drawer') syncSettingsUI();
@@ -696,11 +739,77 @@ function updateUserLocationMarker(lat, lng, accuracyMeters = null) {
     }
   }
 
-  if (state.settings.game?.isActive && window.isAutoCenter && map) {
-    map.panTo(latlng, { animate: true });
+  if (state.settings.game?.isActive) {
+    recordRunTrailPoint(lat, lng);
+    if (window.isAutoCenter && map) {
+      map.panTo(latlng, { animate: true });
+    }
   }
   updateDistanceBadge();
   updateActiveOverlayLines();
+}
+
+// --- Live GPS Breadcrumb Trail & Signature Capture Burst ---
+function clearRunTrail() {
+  runTrailPoints = [];
+  if (runTrailLayer && map) {
+    map.removeLayer(runTrailLayer);
+    runTrailLayer = null;
+  }
+}
+
+function recordRunTrailPoint(lat, lng) {
+  if (!map || !state.settings.game?.isActive) return;
+  const { added, deltaMiles } = appendTrailPoint(runTrailPoints, lat, lng);
+  if (!added) return;
+
+  if (deltaMiles > 0) {
+    state.settings.game.distanceMiles = (state.settings.game.distanceMiles || 0) + deltaMiles;
+  }
+
+  if (!runTrailLayer) {
+    runTrailLayer = L.polyline(runTrailPoints, {
+      color: '#16a34a',
+      weight: 4,
+      opacity: 0.72,
+      lineCap: 'round',
+      lineJoin: 'round',
+      interactive: false
+    }).addTo(map);
+  } else {
+    runTrailLayer.addLatLng([lat, lng]);
+  }
+}
+
+function spawnCaptureBurst(lat, lng, points, combo = 1) {
+  if (!map) return;
+  const isCombo = combo > 1;
+  const label = isCombo ? `+${points} pts · ${combo}x!` : `+${points} pts`;
+  const burstIcon = L.divIcon({
+    className: 'capture-burst-icon',
+    html: `
+      <div class="capture-burst-wrap" aria-hidden="true">
+        <div class="capture-burst-ring ${isCombo ? 'is-combo' : ''}"></div>
+        <div class="capture-score-pop ${isCombo ? 'is-combo' : ''}">${label}</div>
+      </div>`,
+    iconSize: [120, 120],
+    iconAnchor: [60, 60]
+  });
+  const burstMarker = L.marker([lat, lng], {
+    icon: burstIcon,
+    interactive: false,
+    zIndexOffset: 1400
+  }).addTo(map);
+  setTimeout(() => {
+    if (map && map.hasLayer(burstMarker)) map.removeLayer(burstMarker);
+  }, 1150);
+
+  const scoreBadge = document.getElementById('game-score-badge');
+  if (scoreBadge) {
+    scoreBadge.classList.remove('score-pulse');
+    void scoreBadge.offsetWidth;
+    scoreBadge.classList.add('score-pulse');
+  }
 }
 
 // --- Live Location Watcher ---
@@ -879,8 +988,9 @@ async function startGameLoop(isResume = false) {
   requestWakeLock();
   closeAllDrawers(false);
 
-  // Clear any old Adversary markers
+  // Clear any old Adversary markers & previous trail
   despawnAdversary();
+  if (!isResume) clearRunTrail();
 
   if (!isResume || !state.settings.game?.startTime) {
     // Reset previous check-ins for a fresh run
@@ -907,6 +1017,7 @@ async function startGameLoop(isResume = false) {
         startTime: Date.now(),
         score: 0,
         bestCombo: 1,
+        distanceMiles: 0,
         lastCheckinTime: null,
         activeTargetId: targetIdToUse
       }
@@ -914,10 +1025,13 @@ async function startGameLoop(isResume = false) {
   }
 
   // Ensure a home point exists if Indoor Test Mode is enabled so distance works immediately
-  if (!getStoredHome() && map) {
+  const initialHome = getStoredHome();
+  if (!initialHome && map) {
     const center = map.getCenter();
     setStoredHome(center.lat, center.lng);
     updateUserLocationMarker(center.lat, center.lng);
+  } else if (initialHome) {
+    recordRunTrailPoint(initialHome.lat, initialHome.lng);
   }
 
   setGameplayChrome(true);
@@ -1023,6 +1137,7 @@ async function stopGameLoop() {
   }
   despawnAdversary();
   clearActiveOverlayLines();
+  clearRunTrail();
   autoConfirmActive = false;
 
   await saveSettings({
@@ -1758,6 +1873,11 @@ function renderRoster() {
 function syncSettingsUI() {
   document.getElementById('toggle-sequence').checked = !!state.settings.isSequential;
   document.getElementById('toggle-sound').checked = state.settings.soundEnabled !== false;
+  const volPct = Math.round(getMasterVolume() * 100);
+  const volSlider = document.getElementById('sound-volume');
+  const volDisplay = document.getElementById('sound-volume-display');
+  if (volSlider) volSlider.value = String(volPct);
+  if (volDisplay) volDisplay.textContent = `${volPct}%`;
   document.getElementById('toggle-sonar').checked = !!state.settings.sonarEnabled;
   document.getElementById('toggle-voice').checked = !!state.settings.voiceEnabled;
   document.getElementById('toggle-sim-gps').checked = simGpsEnabled;
@@ -2035,6 +2155,7 @@ window.actionTarget = async (id) => {
   updateDistanceBadge();
   updateActiveOverlayLines();
   renderAllSavedPins();
+  playTargetLockTick();
   showToast(`Target locked: ${cache.name}`, 'info', 1800);
 };
 
@@ -2078,6 +2199,7 @@ window.actionCheckIn = async (id) => {
   });
 
   playCaptureChime(combo);
+  spawnCaptureBurst(cache.lat, cache.lng, points, combo);
   if (navigator.vibrate) navigator.vibrate([40, 40, 80]);
 
   const checkedInCount = state.caches.filter((c) => c.checkedInTime).length;
@@ -2092,12 +2214,13 @@ window.actionCheckIn = async (id) => {
     const s = elapsedTotal % 60;
     const timeLabel = h > 0 ? `${h}h ${m}m ${s}s` : `${m}m ${s}s`;
     const ptsPerMin = (newScore / (elapsedTotal / 60)).toFixed(1);
+    const distLabel = formatDistance(state.settings.game?.distanceMiles || 0);
 
     await stopGameLoop();
     playVictoryFanfare();
     speakLocal(`Course complete! Final score ${newScore} points in ${timeLabel}.`);
 
-    const summaryText = `I conquered "${state.settings.narrativeGoal || 'Cache Dash'}" in Cache Dash!\nScore: ${newScore} pts\nTime: ${timeLabel}\nPace: ${ptsPerMin} pts/min\nBest Combo: ${bestCombo}x`;
+    const summaryText = `I conquered "${state.settings.narrativeGoal || 'Cache Dash'}" in Cache Dash!\nScore: ${newScore} pts\nTime: ${timeLabel}\nDistance: ${distLabel}\nPace: ${ptsPerMin} pts/min\nBest Combo: ${bestCombo}x`;
     window._lastVictoryShareText = summaryText;
 
     setTimeout(() => {
@@ -2110,7 +2233,7 @@ window.actionCheckIn = async (id) => {
             <div class="victory-grid">
               <div class="victory-stat"><span class="victory-stat-value">${newScore}</span><span class="victory-stat-label">Final Score</span></div>
               <div class="victory-stat"><span class="victory-stat-value">${timeLabel}</span><span class="victory-stat-label">Total Time</span></div>
-              <div class="victory-stat"><span class="victory-stat-value">${ptsPerMin}</span><span class="victory-stat-label">Pts / Min</span></div>
+              <div class="victory-stat"><span class="victory-stat-value">${distLabel}</span><span class="victory-stat-label">Distance</span></div>
               <div class="victory-stat"><span class="victory-stat-value">${bestCombo}x</span><span class="victory-stat-label">Peak Combo</span></div>
             </div>
             <div style="display:flex; flex-direction:column; gap:8px; margin-top:12px;">
@@ -2467,17 +2590,19 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('btn-delete-cache')?.addEventListener('click', async () => {
     if (!activeCacheId) return;
     const target = state.caches.find((c) => c.id === activeCacheId);
-    const confirmed = await showCustomModal(
-      'Delete Cache?',
-      `Remove <strong>${escapeHtml(target?.name || 'this cache')}</strong> from your map?`,
-      { confirmText: 'Delete', confirmClass: 'btn-danger' }
-    );
-    if (confirmed) {
-      await deleteCache(activeCacheId);
-      closeAllDrawers(true);
-      renderAllSavedPins();
-      showToast('Cache deleted', 'info');
-    }
+    if (!target) return;
+    const snapshot = { ...target };
+    await deleteCache(snapshot.id);
+    closeAllDrawers(true);
+    renderAllSavedPins();
+    showToast(`Deleted "${snapshot.name || 'Cache'}"`, 'info', 6000, {
+      label: 'Undo',
+      onClick: async () => {
+        await saveCache(snapshot);
+        renderAllSavedPins();
+        showToast(`Restored "${snapshot.name || 'Cache'}"`, 'success', 2000);
+      }
+    });
   });
 
   // Roster Controls
@@ -2519,6 +2644,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('toggle-sound')?.addEventListener('change', async (e) => {
     await saveSettings({ soundEnabled: e.target.checked });
     if (!e.target.checked) stopSonarLoop();
+  });
+
+  const volSlider = document.getElementById('sound-volume');
+  const volDisplay = document.getElementById('sound-volume-display');
+  volSlider?.addEventListener('input', (e) => {
+    const pct = parseInt(e.target.value, 10) || 70;
+    if (volDisplay) volDisplay.textContent = `${pct}%`;
+  });
+  volSlider?.addEventListener('change', async (e) => {
+    const pct = Math.max(10, Math.min(100, parseInt(e.target.value, 10) || 70));
+    await saveSettings({ soundVolume: pct / 100 });
+    playTargetLockTick();
   });
 
   document.getElementById('toggle-sonar')?.addEventListener('change', async (e) => {

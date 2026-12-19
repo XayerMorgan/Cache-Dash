@@ -5,6 +5,7 @@ export const DEFAULT_SETTINGS = {
   units: 'imperial', // 'imperial' (ft/mi) | 'metric' (m/km)
   mapStyle: 'street', // 'street' | 'satellite' | 'topo'
   soundEnabled: true,
+  soundVolume: 0.7, // Master audio volume (0..1)
   sonarEnabled: false, // Warm/Cold proximity audio beacon
   voiceEnabled: false, // Local TTS arrival announcements
   narrativeGoal: 'Find the hidden treasures around town!',
@@ -18,6 +19,7 @@ export const DEFAULT_SETTINGS = {
     activeTargetId: null,
     score: 0,
     bestCombo: 1,
+    distanceMiles: 0,
     lastCheckinTime: null,
     adversary: {
       isActive: false,

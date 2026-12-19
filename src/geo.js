@@ -59,6 +59,23 @@ export function computeComboMultiplier(lastCheckinTime, now = Date.now()) {
   return 1;
 }
 
+export function appendTrailPoint(trail, lat, lng, minStepMiles = 0.0028) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return { added: false, deltaMiles: 0 };
+  }
+  if (!Array.isArray(trail) || trail.length === 0) {
+    if (Array.isArray(trail)) trail.push([lat, lng]);
+    return { added: true, deltaMiles: 0 };
+  }
+  const prev = trail[trail.length - 1];
+  const dist = calculateDistanceMiles(prev[0], prev[1], lat, lng);
+  if (dist < minStepMiles) {
+    return { added: false, deltaMiles: 0 };
+  }
+  trail.push([lat, lng]);
+  return { added: true, deltaMiles: dist };
+}
+
 export function parseAndValidateGcache(jsonText, crc32Fn) {
   let data;
   try {

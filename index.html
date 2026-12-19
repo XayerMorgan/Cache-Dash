@@ -222,12 +222,12 @@
     <!-- Shared Drawer Backdrop -->
     <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
 
-    <!-- Drawer 1: Add / Edit Cache Designer -->
+    <!-- Drawer 1: Add / Edit Cache Designer (Non-blocking interactive map panel) -->
     <section
-      class="drawer ui-element"
+      class="drawer drawer-interactive ui-element"
       id="designer-drawer"
       role="dialog"
-      aria-modal="true"
+      aria-modal="false"
       aria-labelledby="drawer-title"
       aria-hidden="true"
     >
@@ -402,6 +402,14 @@
               <p class="setting-help">Play capture chimes and Hunter proximity alarms.</p>
             </div>
             <input type="checkbox" id="toggle-sound" class="toggle-switch" checked />
+          </div>
+
+          <div class="setting-slider-block" id="sound-volume-block">
+            <div class="setting-slider-head">
+              <label for="sound-volume" class="setting-label">Audio Volume</label>
+              <span id="sound-volume-display" class="mono-pill">70%</span>
+            </div>
+            <input type="range" id="sound-volume" min="10" max="100" step="5" value="70" class="range-slider" />
           </div>
 
           <div class="setting-row">
