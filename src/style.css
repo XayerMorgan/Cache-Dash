@@ -310,6 +310,38 @@ body {
   background: rgba(29, 78, 216, 0.2);
 }
 
+.meta-chip-pb {
+  background: var(--brand-amber-soft);
+  color: var(--brand-amber-text);
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.victory-pb-banner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--brand-amber-soft);
+  color: var(--brand-amber-text);
+  border: 1.5px solid rgba(245, 158, 11, 0.45);
+  font-size: 0.84rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+/* Clear persistent header & dock while interactive Cache Designer is open */
+body.designer-open #narrative-container,
+body.designer-open #pre-game-dock {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-8px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
 /* --- Active Gameplay Tactical HUD --- */
 .game-hud {
   width: 100%;

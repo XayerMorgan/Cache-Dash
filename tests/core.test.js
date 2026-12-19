@@ -8,7 +8,9 @@ import {
   formatTriggerRadius,
   computeComboMultiplier,
   parseAndValidateGcache,
-  appendTrailPoint
+  appendTrailPoint,
+  computeCourseKey,
+  evaluatePersonalBest
 } from '../src/geo.js';
 import { crc32, mergeSettings, createDefaultSettings, generateExportData, state } from '../src/store.js';
 import { generateRandomCaches } from '../src/random_caches.js';
@@ -154,4 +156,37 @@ test('appendTrailPoint filters GPS micro-jitter and accumulates valid distance',
   const bad = appendTrailPoint(trail, NaN, -96.71);
   assert.equal(bad.added, false);
   assert.equal(trail.length, 2);
+});
+
+test('computeCourseKey and evaluatePersonalBest track course PBs accurately', () => {
+  const cachesA = [
+    { lat: 39.1, lng: -96.7 },
+    { lat: 39.2, lng: -96.8 }
+  ];
+  const cachesB = [
+    { lat: 39.2, lng: -96.8 },
+    { lat: 39.1, lng: -96.7 }
+  ];
+  // Order-independent course signature
+  assert.equal(computeCourseKey('Park Sprint', cachesA), computeCourseKey('park sprint', cachesB));
+
+  // First completion is always a new PB
+  const first = evaluatePersonalBest(null, { score: 100, elapsedSeconds: 180, distanceMiles: 0.8 });
+  assert.equal(first.isNewBest, true);
+  assert.equal(first.record.score, 100);
+
+  // Lower score does not beat PB
+  const slower = evaluatePersonalBest(first.record, { score: 80, elapsedSeconds: 90, distanceMiles: 0.7 });
+  assert.equal(slower.isNewBest, false);
+  assert.equal(slower.record.score, 100);
+
+  // Tied score with faster time beats PB
+  const fasterTie = evaluatePersonalBest(first.record, { score: 100, elapsedSeconds: 150, distanceMiles: 0.8 });
+  assert.equal(fasterTie.isNewBest, true);
+  assert.equal(fasterTie.record.elapsedSeconds, 150);
+
+  // Higher score beats PB even if slower
+  const higherScore = evaluatePersonalBest(fasterTie.record, { score: 150, elapsedSeconds: 210, distanceMiles: 0.9 });
+  assert.equal(higherScore.isNewBest, true);
+  assert.equal(higherScore.record.score, 150);
 });

@@ -18,7 +18,9 @@ import {
   formatDistance as formatDistanceWithUnits,
   formatTriggerRadius as formatTriggerRadiusWithUnits,
   computeComboMultiplier,
-  appendTrailPoint
+  appendTrailPoint,
+  computeCourseKey,
+  evaluatePersonalBest
 } from './geo.js';
 import { marked } from 'marked';
 import faqRaw from '../FAQ.md?raw';
@@ -129,6 +131,45 @@ function setStoredHome(lat, lng) {
   localStorage.setItem('locus_home', JSON.stringify({ lat, lng }));
 }
 
+function formatShortDuration(totalSeconds) {
+  const s = Math.max(0, Math.round(totalSeconds || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  return h > 0 ? `${h}h ${m}m ${rem}s` : `${m}m ${rem}s`;
+}
+
+function loadPersonalBests() {
+  try {
+    const raw = localStorage.getItem('locus_pbs');
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function getCoursePersonalBest() {
+  if (!state.caches || state.caches.length === 0) return null;
+  const key = computeCourseKey(state.settings.narrativeGoal, state.caches);
+  const mapObj = loadPersonalBests();
+  return mapObj[key] || null;
+}
+
+function recordCoursePersonalBest(runStats) {
+  if (!state.caches || state.caches.length === 0) return { isNewBest: false, record: null };
+  const key = computeCourseKey(state.settings.narrativeGoal, state.caches);
+  const mapObj = loadPersonalBests();
+  const res = evaluatePersonalBest(mapObj[key] || null, runStats);
+  if (res.isNewBest) {
+    mapObj[key] = res.record;
+    try {
+      localStorage.setItem('locus_pbs', JSON.stringify(mapObj));
+    } catch (_) {}
+  }
+  return res;
+}
+
 function formatDistance(miles) {
   return formatDistanceWithUnits(miles, state.settings.units || 'imperial');
 }
@@ -165,9 +206,9 @@ function showToast(message, type = 'info', durationMs = 3400, action = null) {
     actionBtn.type = 'button';
     actionBtn.className = 'toast-action-btn';
     actionBtn.textContent = action.label || 'Undo';
-    actionBtn.addEventListener('click', () => {
-      action.onClick();
+    actionBtn.addEventListener('click', async () => {
       dismiss();
+      await action.onClick();
     });
     toast.appendChild(actionBtn);
   }
@@ -406,6 +447,7 @@ function openDrawerById(id) {
 
   // Keep map interactive when placing/editing a cache pin
   const isInteractiveMapDrawer = id === 'designer-drawer';
+  document.body.classList.toggle('designer-open', isInteractiveMapDrawer);
   if (!isInteractiveMapDrawer) {
     backdrop.classList.add('active');
     backdrop.setAttribute('aria-hidden', 'false');
@@ -433,6 +475,7 @@ function closeAllDrawers(restoreFocus = true) {
     backdrop.setAttribute('aria-hidden', 'true');
   }
   activeDrawerId = null;
+  document.body.classList.remove('designer-open');
 
   if (wasDesigner) {
     if (currentCacheMarker && map) {
@@ -609,6 +652,17 @@ function updateMissionHeader() {
 
   const timerChip = document.getElementById('meta-timer-chip');
   if (timerChip) timerChip.textContent = targetMins > 0 ? `${targetMins}m Limit` : 'Open Timer';
+
+  const pbChip = document.getElementById('meta-pb-chip');
+  if (pbChip) {
+    const pb = getCoursePersonalBest();
+    if (pb) {
+      pbChip.hidden = false;
+      pbChip.textContent = `PB: ${pb.score} pts · ${formatShortDuration(pb.elapsedSeconds)}`;
+    } else {
+      pbChip.hidden = true;
+    }
+  }
 
   const storyBtn = document.getElementById('btn-read-story');
   if (storyBtn) storyBtn.hidden = !story;
@@ -2209,19 +2263,28 @@ window.actionCheckIn = async (id) => {
     // CRITICAL FIX: Stop game loop & Hunter immediately on victory!
     const startTime = state.settings.game?.startTime || now;
     const elapsedTotal = Math.max(1, Math.floor((now - startTime) / 1000));
-    const h = Math.floor(elapsedTotal / 3600);
-    const m = Math.floor((elapsedTotal % 3600) / 60);
-    const s = elapsedTotal % 60;
-    const timeLabel = h > 0 ? `${h}h ${m}m ${s}s` : `${m}m ${s}s`;
+    const timeLabel = formatShortDuration(elapsedTotal);
     const ptsPerMin = (newScore / (elapsedTotal / 60)).toFixed(1);
-    const distLabel = formatDistance(state.settings.game?.distanceMiles || 0);
+    const distanceMiles = state.settings.game?.distanceMiles || 0;
+    const distLabel = formatDistance(distanceMiles);
+    const pbResult = recordCoursePersonalBest({
+      score: newScore,
+      elapsedSeconds: elapsedTotal,
+      distanceMiles
+    });
 
     await stopGameLoop();
     playVictoryFanfare();
-    speakLocal(`Course complete! Final score ${newScore} points in ${timeLabel}.`);
+    speakLocal(
+      `Course complete! ${pbResult.isNewBest ? 'New personal best! ' : ''}Final score ${newScore} points in ${timeLabel}.`
+    );
 
-    const summaryText = `I conquered "${state.settings.narrativeGoal || 'Cache Dash'}" in Cache Dash!\nScore: ${newScore} pts\nTime: ${timeLabel}\nDistance: ${distLabel}\nPace: ${ptsPerMin} pts/min\nBest Combo: ${bestCombo}x`;
+    const summaryText = `I conquered "${state.settings.narrativeGoal || 'Cache Dash'}" in Cache Dash!${pbResult.isNewBest ? ' (NEW PERSONAL BEST)' : ''}\nScore: ${newScore} pts\nTime: ${timeLabel}\nDistance: ${distLabel}\nPace: ${ptsPerMin} pts/min\nBest Combo: ${bestCombo}x`;
     window._lastVictoryShareText = summaryText;
+
+    const pbBannerHtml = pbResult.isNewBest
+      ? `<div class="victory-pb-banner">★ NEW PERSONAL BEST!</div>`
+      : '';
 
     setTimeout(() => {
       showCustomModal(
@@ -2230,6 +2293,7 @@ window.actionCheckIn = async (id) => {
         {
           hideDefaultButtons: true,
           htmlContent: `
+            ${pbBannerHtml}
             <div class="victory-grid">
               <div class="victory-stat"><span class="victory-stat-value">${newScore}</span><span class="victory-stat-label">Final Score</span></div>
               <div class="victory-stat"><span class="victory-stat-value">${timeLabel}</span><span class="victory-stat-label">Total Time</span></div>
@@ -2340,14 +2404,69 @@ document.addEventListener('DOMContentLoaded', async () => {
   populateIconSelector();
   await initMap();
 
-  // Global Escape key closes modal first, then active drawer
+  // Global keyboard navigation: Escape, WCAG Modal Focus Trap, and desktop shortcuts
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
     const modal = document.getElementById('custom-modal');
-    if (modal && modal.classList.contains('open')) {
-      dismissActiveModal();
-    } else if (activeDrawerId) {
-      closeAllDrawers(true);
+    const isModalOpen = !!(modal && modal.classList.contains('open'));
+
+    if (e.key === 'Escape') {
+      if (isModalOpen) {
+        dismissActiveModal();
+      } else if (activeDrawerId) {
+        closeAllDrawers(true);
+      }
+      return;
+    }
+
+    // WCAG 2.1.2 / APG Dialog Focus Trap for open modal or modal drawers
+    if (e.key === 'Tab') {
+      const trapContainer = isModalOpen
+        ? modal
+        : activeDrawerId && activeDrawerId !== 'designer-drawer'
+          ? document.getElementById(activeDrawerId)
+          : null;
+      if (trapContainer) {
+        const focusables = Array.from(
+          trapContainer.querySelectorAll(
+            'button:not([disabled]):not([hidden]), input:not([disabled]):not([hidden]), textarea:not([disabled]):not([hidden]), select:not([disabled]):not([hidden]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length > 0) {
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      }
+      return;
+    }
+
+    // Desktop single-key shortcuts (only when no modal/drawer/input is active)
+    if (isModalOpen || activeDrawerId || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable) return;
+
+    const key = e.key.toLowerCase();
+    if (key === 'a' && !state.settings.game?.isActive) {
+      e.preventDefault();
+      openAddCacheDrawer();
+    } else if (key === 'r') {
+      e.preventDefault();
+      openDrawerById('roster-drawer');
+    } else if (key === 'f') {
+      e.preventDefault();
+      fitAllCachesOnMap(false);
+    } else if (key === 'm') {
+      e.preventDefault();
+      window.toggleMapLayer();
+    } else if (e.key === '?') {
+      e.preventDefault();
+      document.getElementById('btn-show-help')?.click();
     }
   });
 

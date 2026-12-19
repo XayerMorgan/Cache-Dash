@@ -76,6 +76,40 @@ export function appendTrailPoint(trail, lat, lng, minStepMiles = 0.0028) {
   return { added: true, deltaMiles: dist };
 }
 
+export function computeCourseKey(goal, caches) {
+  const safeGoal = String(goal || 'course').trim().toLowerCase();
+  const sig = (Array.isArray(caches) ? caches : [])
+    .map((c) => `${Number(c.lat).toFixed(4)},${Number(c.lng).toFixed(4)}`)
+    .sort()
+    .join('|');
+  return `${safeGoal}::${sig}`;
+}
+
+export function evaluatePersonalBest(existingPb, runStats) {
+  const score = Number(runStats?.score) || 0;
+  const elapsedSeconds = Math.max(1, Number(runStats?.elapsedSeconds) || 1);
+  const distanceMiles = Number(runStats?.distanceMiles) || 0;
+
+  if (!existingPb) {
+    return {
+      isNewBest: true,
+      record: { score, elapsedSeconds, distanceMiles, achievedAt: Date.now() }
+    };
+  }
+
+  const beatsScore = score > existingPb.score;
+  const tiesScoreFaster = score === existingPb.score && elapsedSeconds < existingPb.elapsedSeconds;
+
+  if (beatsScore || tiesScoreFaster) {
+    return {
+      isNewBest: true,
+      record: { score, elapsedSeconds, distanceMiles, achievedAt: Date.now() }
+    };
+  }
+
+  return { isNewBest: false, record: existingPb };
+}
+
 export function parseAndValidateGcache(jsonText, crc32Fn) {
   let data;
   try {

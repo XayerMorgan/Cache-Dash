@@ -62,6 +62,7 @@
 - **Baseline Rule:** Always test both desktop (`1280x800`) and mobile (`390x844`) viewports in the live browser and inspect actual screenshots before scoring UX or visual craft.
 - **Pass 1 Lesson:** Testing the *interaction claim* of a UI banner ("Tap the map or drag the pin to fine-tune position") exposed a hidden blocking backdrop bug (`#drawer-backdrop` intercepts map clicks and dismisses the Add Cache drawer). **New Playbook Rule:** For every instructional banner or hint in the UI, explicitly test the exact user gesture it promises in the browser.
 - **Pass 2 Lesson:** Inspecting the actual `step_88_shot_1.png` screenshot of the new left-docked Cache Designer revealed a 68px horizontal overlap with the centered top Mission Header (`left: 320px` vs drawer `right: 388px`) that functional tests alone didn't fail on. **New Playbook Rule:** Whenever introducing a non-modal floating panel, check its bounding box against *all* persistent HUD chrome at `1280x800` and `390x844`.
+- **Pass 3 Lesson:** Fading out persistent header/dock chrome during Cache Designer mode (`body.designer-open`) solved the overlap by *subtraction* rather than complex layout math, improving both desktop and mobile map visibility simultaneously. **New Playbook Rule:** Before adding complex responsive offset math to resolve overlapping overlays, first ask if the conflicting chrome should be hidden while that mode is active.
 
 ---
 
@@ -153,4 +154,55 @@
 | 8 | Accessibility | 7 | 7 | 7 | 0 | `aria-modal="false"` on non-blocking designer, `prefers-reduced-motion` on capture animations; focus trapping queued for Pass 3. |
 | 9 | Identity | 7 | 7 | 8 | +1 | Live route trail + cobalt studio pin + capture shockwave give unmistakable tactical field-instrument identity. |
 | 10 | Wow | 5 | 5 | 8 | +3 | Live green GPS trail painting behind you + animated capture shockwave & floating score pop. |
+
+---
+
+## Pass 3: Studio Designer Clearance, WCAG Focus Trap, Shortcuts & Personal Bests (2026-12-19)
+
+### Critique Summary (5 Seats)
+- **Confused new user:** Left-docked Cache Designer overlapped the left 68px of the top Mission Header (`step_88_shot_1.png`), clipping `"CACHE DASH"`.
+- **Impatient expert:** `Tab` focus escaped behind open modal dialogs (`#custom-modal`, `#settings-drawer`, `#roster-drawer`), and desktop had no quick keyboard shortcuts.
+- **Art director:** Clearing persistent chrome while designing creates a calm, unobstructed studio map workspace; adding a gold `★ NEW PERSONAL BEST!` banner rewards replay.
+- **Performance engineer:** Service Worker cache name (`cachedash-offline-v3`) needed a version bump (`v4`) so returning PWA users receive the offline-bundled Leaflet CSS and Pass 1–3 updates cleanly.
+- **Competitor:** WCAG 2.1.2 dialog focus trapping and per-course Personal Best tracking are table stakes for best-in-class outdoor racing apps.
+
+### Changes Shipped
+1. **Unobstructed Studio Designer Workspace (`src/style.css`, `src/main.js`):**
+   - Added `body.designer-open` state that cleanly fades out `#narrative-container` and `#pre-game-dock` while placing/editing a cache (`0` overlap on desktop and mobile).
+2. **WCAG Dialog Focus Trap & Desktop Keyboard Shortcuts (`src/main.js`):**
+   - Implemented `Tab` / `Shift+Tab` focus wrapping for `#custom-modal`, `#settings-drawer`, and `#roster-drawer`.
+   - Added single-key shortcuts (`a` Add, `r` Roster, `f` Fit All, `m` Map Style, `?` Field Guide) ignored whenever typing in form inputs or inside open dialogs.
+   - Fixed Undo toast action click ordering so the restored confirmation toast displays reliably.
+3. **Local Personal Best Tracking & PWA Cache Bump (`src/geo.js`, `src/main.js`, `index.html`, `src/style.css`, `public/sw.js`, `tests/core.test.js`):**
+   - Added order-independent `computeCourseKey()` and `evaluatePersonalBest()` in `src/geo.js` with local `locus_pbs` persistence.
+   - Added gold `PB: ...` chip in Mission Header and `★ NEW PERSONAL BEST!` banner on Victory modal + Share Results text.
+   - Bumped Service Worker `CACHE_NAME` to `'cachedash-offline-v4'`.
+
+### Verification Evidence
+- **Unit Tests:** `10/10` passing in `103.4 ms` (added Personal Best course-key & score/time tie-breaker tests).
+- **Production Build:** `vite build` passes in `371 ms`, `0` console errors.
+- **Live Browser (`1280x800` & `390x844`):**
+  - Pressing `a` opened left-docked Cache Designer with top header & bottom dock faded cleanly (`step_115_shot_1.png`, zero overlap); `Escape` restored them.
+  - WCAG Focus Trap verified inside `#settings-drawer` (`Shift+Tab` wrapped from `Close settings` → `Delete All Caches`, `Tab` wrapped back, `focusInDrawer = 1` throughout).
+  - End-to-end 1-cache race completion verified gold `★ NEW PERSONAL BEST!` banner + `Distance` stat card on Victory modal (`step_121_shot_1.png`) and gold `PB: 10 pts · 0m 4s` chip in Mission Header (`step_121_shot_2.png`).
+  - Mobile `390x844` Cache Designer verified non-blocking bottom sheet with unobstructed upper map and visible cobalt draft pin (`final_step_124.png`).
+
+### Final Scorecard (End of Run — 3 Passes)
+| # | Dimension | Baseline | Pass 1 | Pass 2 | Pass 3 | Net | Evidence |
+|---|-----------|----------|--------|--------|--------|-----|----------|
+| 1 | Core value | 7 | 8 | 9 | 9 | +2 | Offline Leaflet, fixed Indoor Test Mode sync, working interactive map designer, live GPS trail + PB replay loop. |
+| 2 | User experience | 6 | 7 | 8 | 9 | +3 | Unoccluded popups, asymmetric `fitBounds`, non-blocking studio designer (`0` overlap), instant delete + Undo, desktop shortcuts. |
+| 3 | Visual craft | 7 | 7 | 8 | 9 | +2 | Clean studio designer clearance, live emerald trail, capture shockwave & score pop, gold PB banner & chip (`step_115`, `step_121`). |
+| 4 | Sound and feedback | 5 | 5 | 5 | 5 | 0 | Volume slider (`10–100%`) & pitch-varied lock ticks shipped; audible output remains UNVERIFIED in headless browser (capped at 5 per Rule 2). |
+| 5 | Performance | 8 | 8 | 8 | 8 | 0 | `371 ms` build, `0` console errors, `15 ft` trail jitter filter, SW bumped to `v4`. |
+| 6 | Code health | 5 | 7 | 7 | 8 | +3 | `17` unused files removed (`-60.8 kB`), `src/geo.js` pure domain module extracted, `10/10` unit tests passing in `103 ms`. |
+| 7 | Reliability | 6 | 8 | 8 | 9 | +3 | True offline Leaflet CSS/SVG pins (`0` `unpkg.com`), SW `v4`, Undo recovery, 10 automated edge-case tests. |
+| 8 | Accessibility | 7 | 7 | 7 | 9 | +2 | Verified WCAG dialog focus trap (`Tab`/`Shift+Tab`), `Escape` restore, `aria-modal="false"` on map designer, `prefers-reduced-motion`, AA+ tokens. |
+| 9 | Identity | 7 | 7 | 8 | 9 | +2 | Cohesive Field Instrument identity across map pins, studio designer, live route trail, and PB victory celebration. |
+| 10 | Wow | 5 | 5 | 8 | 9 | +4 | Live GPS breadcrumb trail + capture shockwave burst + `★ NEW PERSONAL BEST!` victory loop. |
+
+### Next Run — Top 3 Targets
+1. **Modularize `src/main.js` (~2,850 lines):** Split audio engine (`src/audio.js`), map/overlays (`src/map.js`), and UI drawers/modals (`src/ui.js`) + optimize `renderAllSavedPins()` to diff/update markers incrementally instead of tearing down all markers on target switch.
+2. **Real-Device Audio & Compass Verification + Roster Search/Filter:** Manually verify WebAudio chimes, sonar, and TTS on real desktop/mobile speakers, and add a search/filter bar to Roster for large 25+ cache courses.
+3. **Run History Log & GPX Export:** Store completed run summaries (date, score, time, distance, route) in IndexedDB so players can review past runs or export their trail as standard `.gpx`.
 
