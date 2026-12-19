@@ -1,3 +1,4 @@
+import 'leaflet/dist/leaflet.css';
 import './style.css';
 import L from 'leaflet';
 import {
@@ -10,17 +11,19 @@ import {
   saveSettings,
   createDefaultSettings
 } from './store.js';
+import {
+  calculateDistanceMiles,
+  calculateBearing,
+  bearingToCardinal,
+  formatDistance as formatDistanceWithUnits,
+  formatTriggerRadius as formatTriggerRadiusWithUnits,
+  computeComboMultiplier
+} from './geo.js';
 import { marked } from 'marked';
 import faqRaw from '../FAQ.md?raw';
 import NoSleep from 'nosleep.js';
 
-// --- Default Leaflet Icon Workaround ---
-delete L.Icon.Default.prototype._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-  iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-  shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png'
-});
+export { calculateDistanceMiles, calculateBearing };
 
 // --- Expanded Outdoor Marker Icon Set (8 icons) ---
 export const CACHE_ICONS = [
@@ -123,55 +126,12 @@ function setStoredHome(lat, lng) {
   localStorage.setItem('locus_home', JSON.stringify({ lat, lng }));
 }
 
-export function calculateDistanceMiles(lat1, lon1, lat2, lon2) {
-  const R = 3958.8;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
-}
-
-export function calculateBearing(lat1, lon1, lat2, lon2) {
-  const toRad = (deg) => (deg * Math.PI) / 180;
-  const toDeg = (rad) => (rad * 180) / Math.PI;
-  const dLon = toRad(lon2 - lon1);
-  const y = Math.sin(dLon) * Math.cos(toRad(lat2));
-  const x =
-    Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
-    Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLon);
-  return (toDeg(Math.atan2(y, x)) + 360) % 360;
-}
-
-function bearingToCardinal(deg) {
-  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-  return dirs[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
-}
-
 function formatDistance(miles) {
-  if (!Number.isFinite(miles)) return '--';
-  const units = state.settings.units || 'imperial';
-  if (units === 'metric') {
-    const meters = miles * 1609.344;
-    if (meters < 1000) return `${Math.round(meters)} m`;
-    return `${(meters / 1000).toFixed(2)} km`;
-  }
-  const feet = miles * 5280;
-  if (miles < 0.15) return `${Math.round(feet)} ft`;
-  return `${miles.toFixed(2)} mi`;
+  return formatDistanceWithUnits(miles, state.settings.units || 'imperial');
 }
 
 function formatTriggerRadius(feet) {
-  const units = state.settings.units || 'imperial';
-  if (units === 'metric') {
-    return `${Math.round(feet * 0.3048)} m`;
-  }
-  return `${Math.round(feet)} ft`;
+  return formatTriggerRadiusWithUnits(feet, state.settings.units || 'imperial');
 }
 
 // --- Toast Notifications (Replaces all browser alert() calls) ---
@@ -667,8 +627,8 @@ async function initMap() {
       return;
     }
     if (simGpsEnabled && state.settings.game?.isActive) {
-      updateUserLocationMarker(e.latlng.lat, e.latlng.lng, 10);
       setStoredHome(e.latlng.lat, e.latlng.lng);
+      updateUserLocationMarker(e.latlng.lat, e.latlng.lng, 10);
       showToast('Simulated GPS moved', 'info', 1200);
     }
   });
@@ -1468,7 +1428,12 @@ function renderAllSavedPins() {
           </div>
         `;
       },
-      { minWidth: 220 }
+      {
+        minWidth: 220,
+        autoPan: true,
+        autoPanPaddingTopLeft: L.point(16, 200),
+        autoPanPaddingBottomRight: L.point(76, 115)
+      }
     );
 
     // Right-click / long-press quick target lock in Free Roam
@@ -1502,7 +1467,11 @@ function fitAllCachesOnMap(silentIfEmpty = false) {
   if (points.length === 1) {
     map.flyTo(points[0], 16, { duration: 0.7 });
   } else {
-    map.fitBounds(L.latLngBounds(points), { padding: [70, 90], maxZoom: 17 });
+    map.fitBounds(L.latLngBounds(points), {
+      paddingTopLeft: [36, 195],
+      paddingBottomRight: [76, 115],
+      maxZoom: 17
+    });
   }
 }
 
@@ -1607,7 +1576,13 @@ function updateDraftMarker(latlng, updateInputs = true) {
   }
 
   if (!currentCacheMarker) {
-    currentCacheMarker = L.marker(latlng, { draggable: true, zIndexOffset: 1100 }).addTo(map);
+    const draftIcon = L.divIcon({
+      className: 'custom-l-icon',
+      html: `<div class="pin-bubble pin-draft"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg></div>`,
+      iconSize: [44, 44],
+      iconAnchor: [22, 22]
+    });
+    currentCacheMarker = L.marker(latlng, { icon: draftIcon, draggable: true, zIndexOffset: 1100 }).addTo(map);
     currentCacheMarker.on('dragend', (e) => {
       const pos = e.target.getLatLng();
       document.getElementById('cache-lat').value = pos.lat.toFixed(5);
@@ -2082,13 +2057,7 @@ window.actionCheckIn = async (id) => {
 
   const now = Date.now();
   const basePoints = cache.points !== undefined ? cache.points : 10;
-  let combo = 1;
-
-  if (state.settings.game?.lastCheckinTime) {
-    const elapsedSeconds = Math.floor((now - state.settings.game.lastCheckinTime) / 1000);
-    if (elapsedSeconds <= 45) combo = 3;
-    else if (elapsedSeconds <= 90) combo = 2;
-  }
+  const combo = computeComboMultiplier(state.settings.game?.lastCheckinTime, now);
 
   const points = basePoints * combo;
   cache.checkedInTime = now;

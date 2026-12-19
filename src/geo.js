@@ -1,0 +1,122 @@
+// Pure geospatial, formatting, scoring, and .gcache validation utilities (zero DOM/browser deps)
+
+export function calculateDistanceMiles(lat1, lon1, lat2, lon2) {
+  const R = 3958.8;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+export function calculateBearing(lat1, lon1, lat2, lon2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const toDeg = (rad) => (rad * 180) / Math.PI;
+  const dLon = toRad(lon2 - lon1);
+  const y = Math.sin(dLon) * Math.cos(toRad(lat2));
+  const x =
+    Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+    Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLon);
+  return (toDeg(Math.atan2(y, x)) + 360) % 360;
+}
+
+export function bearingToCardinal(deg) {
+  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  return dirs[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+}
+
+export function formatDistance(miles, units = 'imperial') {
+  if (!Number.isFinite(miles) || miles < 0) return '--';
+  if (units === 'metric') {
+    const meters = miles * 1609.344;
+    if (meters < 1000) return `${Math.round(meters)} m`;
+    return `${(meters / 1000).toFixed(2)} km`;
+  }
+  const feet = miles * 5280;
+  if (miles < 0.15) return `${Math.round(feet)} ft`;
+  return `${miles.toFixed(2)} mi`;
+}
+
+export function formatTriggerRadius(feet, units = 'imperial') {
+  if (!Number.isFinite(feet) || feet < 0) return '--';
+  if (units === 'metric') {
+    return `${Math.round(feet * 0.3048)} m`;
+  }
+  return `${Math.round(feet)} ft`;
+}
+
+export function computeComboMultiplier(lastCheckinTime, now = Date.now()) {
+  if (!lastCheckinTime || !Number.isFinite(lastCheckinTime)) return 1;
+  const elapsedSeconds = Math.floor((now - lastCheckinTime) / 1000);
+  if (elapsedSeconds < 0) return 1;
+  if (elapsedSeconds <= 45) return 3;
+  if (elapsedSeconds <= 90) return 2;
+  return 1;
+}
+
+export function parseAndValidateGcache(jsonText, crc32Fn) {
+  let data;
+  try {
+    data = JSON.parse(jsonText);
+  } catch (_) {
+    throw new Error('Invalid JSON: could not parse .gcache file.');
+  }
+
+  if (!data || typeof data !== 'object' || !Array.isArray(data.caches)) {
+    throw new Error('Invalid .gcache file: expected a JSON object containing a "caches" array.');
+  }
+
+  let verified = false;
+  if (data._checksum !== undefined && data._checksum !== null) {
+    const providedChecksum = data._checksum;
+    const verifyData = { ...data };
+    delete verifyData._checksum;
+
+    const computedChecksum = crc32Fn(JSON.stringify(verifyData));
+    if (computedChecksum !== providedChecksum) {
+      throw new Error('File integrity check failed: checksum mismatch. File may be corrupted or modified.');
+    }
+    verified = true;
+  }
+
+  if (data.version && data.version !== '1.0') {
+    throw new Error(`Unsupported Cache Dash map version "${data.version}".`);
+  }
+
+  const now = Date.now();
+  const sanitizedCaches = data.caches.map((raw, idx) => {
+    if (!raw || typeof raw !== 'object') {
+      throw new Error(`Cache #${idx + 1} is malformed.`);
+    }
+    const lat = Number(raw.lat);
+    const lng = Number(raw.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      throw new Error(`Cache #${idx + 1} ("${raw.name || 'Unnamed'}") has invalid coordinates.`);
+    }
+    return {
+      id: String(raw.id || `IMP_${now}_${idx}`),
+      name: String(raw.name || `Cache #${idx + 1}`).trim(),
+      desc: String(raw.desc || '').trim(),
+      lat,
+      lng,
+      iconId: String(raw.iconId || 'box'),
+      points: Number.isFinite(Number(raw.points)) ? Math.max(0, Math.round(Number(raw.points))) : 10,
+      sequenceNum:
+        Number.isFinite(Number(raw.sequenceNum)) && Number(raw.sequenceNum) > 0
+          ? Math.round(Number(raw.sequenceNum))
+          : idx + 1,
+      timestamp: Number(raw.timestamp) || now + idx
+    };
+  });
+
+  return {
+    caches: sanitizedCaches,
+    settings: data.settings && typeof data.settings === 'object' ? data.settings : {},
+    verified
+  };
+}

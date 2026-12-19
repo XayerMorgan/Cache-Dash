@@ -1944,6 +1944,21 @@ body {
   box-shadow: 0 3px 10px rgba(15, 23, 42, 0.32);
 }
 
+.pin-draft {
+  width: 44px;
+  height: 44px;
+  background: var(--brand-cobalt);
+  color: #ffffff;
+  border: 3px solid #ffffff;
+  box-shadow: 0 0 0 5px rgba(29, 78, 216, 0.28), 0 6px 18px rgba(15, 23, 42, 0.4);
+  cursor: grab;
+}
+
+.pin-draft svg {
+  width: 22px;
+  height: 22px;
+}
+
 .pin-completed svg {
   width: 18px;
   height: 18px;

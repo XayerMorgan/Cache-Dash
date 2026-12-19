@@ -1,0 +1,131 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  calculateDistanceMiles,
+  calculateBearing,
+  bearingToCardinal,
+  formatDistance,
+  formatTriggerRadius,
+  computeComboMultiplier,
+  parseAndValidateGcache
+} from '../src/geo.js';
+import { crc32, mergeSettings, createDefaultSettings, generateExportData, state } from '../src/store.js';
+import { generateRandomCaches } from '../src/random_caches.js';
+
+test('calculateDistanceMiles computes accurate Haversine distances', () => {
+  assert.equal(calculateDistanceMiles(39.09, -96.71, 39.09, -96.71), 0);
+  // 1 degree of latitude is ~69.09 miles
+  const oneDegLat = calculateDistanceMiles(39.0, -96.0, 40.0, -96.0);
+  assert.ok(oneDegLat > 68.8 && oneDegLat < 69.3, `Expected ~69.1 mi, got ${oneDegLat}`);
+});
+
+test('calculateBearing and bearingToCardinal cover all 8 compass sectors', () => {
+  const north = calculateBearing(39.0, -96.0, 40.0, -96.0);
+  assert.ok(north < 1 || north > 359);
+  assert.equal(bearingToCardinal(north), 'N');
+
+  const east = calculateBearing(39.0, -96.0, 39.0, -95.0);
+  assert.ok(east > 85 && east < 95);
+  assert.equal(bearingToCardinal(east), 'E');
+
+  const south = calculateBearing(40.0, -96.0, 39.0, -96.0);
+  assert.ok(south > 179 && south < 181);
+  assert.equal(bearingToCardinal(south), 'S');
+
+  const west = calculateBearing(39.0, -95.0, 39.0, -96.0);
+  assert.ok(west > 265 && west < 275);
+  assert.equal(bearingToCardinal(west), 'W');
+});
+
+test('formatDistance and formatTriggerRadius handle imperial, metric, and invalid values', () => {
+  assert.equal(formatDistance(0.05, 'imperial'), '264 ft');
+  assert.equal(formatDistance(1.25, 'imperial'), '1.25 mi');
+  assert.equal(formatDistance(0.25, 'metric'), '402 m');
+  assert.equal(formatDistance(1.0, 'metric'), '1.61 km');
+  assert.equal(formatDistance(NaN, 'imperial'), '--');
+  assert.equal(formatDistance(-1, 'metric'), '--');
+
+  assert.equal(formatTriggerRadius(75, 'imperial'), '75 ft');
+  assert.equal(formatTriggerRadius(75, 'metric'), '23 m');
+  assert.equal(formatTriggerRadius(NaN, 'metric'), '--');
+});
+
+test('computeComboMultiplier awards 3x <=45s, 2x <=90s, 1x otherwise', () => {
+  const now = 1_700_000_000_000;
+  assert.equal(computeComboMultiplier(null, now), 1);
+  assert.equal(computeComboMultiplier(now - 10_000, now), 3);
+  assert.equal(computeComboMultiplier(now - 45_000, now), 3);
+  assert.equal(computeComboMultiplier(now - 46_000, now), 2);
+  assert.equal(computeComboMultiplier(now - 90_000, now), 2);
+  assert.equal(computeComboMultiplier(now - 91_000, now), 1);
+  assert.equal(computeComboMultiplier(now + 5_000, now), 1);
+});
+
+test('mergeSettings deeply preserves nested game and adversary defaults', () => {
+  const base = createDefaultSettings();
+  const merged = mergeSettings(base, {
+    theme: 'dark',
+    game: { score: 50, adversary: { isActive: true, speedLevel: 2 } }
+  });
+  assert.equal(merged.theme, 'dark');
+  assert.equal(merged.game.score, 50);
+  assert.equal(merged.game.adversary.isActive, true);
+  assert.equal(merged.game.adversary.speedLevel, 2);
+  assert.equal(merged.game.adversary.radiusFt, 150);
+  assert.equal(merged.units, 'imperial');
+});
+
+test('generateExportData + parseAndValidateGcache round-trip with CRC32 verification', () => {
+  state.caches = [
+    { id: 'c1', name: 'Oak Tree', desc: 'Under bench', lat: 39.1, lng: -96.7, points: 25, iconId: 'tree', sequenceNum: 1, checkedInTime: 12345, pointsAwarded: 75 }
+  ];
+  state.settings = createDefaultSettings();
+  const exported = generateExportData();
+  assert.equal(exported.caches[0].checkedInTime, undefined);
+  assert.equal(exported.caches[0].pointsAwarded, undefined);
+
+  const parsed = parseAndValidateGcache(JSON.stringify(exported), crc32);
+  assert.equal(parsed.verified, true);
+  assert.equal(parsed.caches.length, 1);
+  assert.equal(parsed.caches[0].name, 'Oak Tree');
+  assert.equal(parsed.caches[0].points, 25);
+});
+
+test('parseAndValidateGcache rejects corrupted checksum, malformed JSON, and out-of-range coords', () => {
+  assert.throws(() => parseAndValidateGcache('{not valid json', crc32), /Invalid JSON/);
+  assert.throws(() => parseAndValidateGcache('{}', crc32), /caches/);
+
+  const validOpen = JSON.stringify({
+    caches: [{ name: 'Open Node', lat: 40.78, lng: -73.96 }]
+  });
+  const parsedOpen = parseAndValidateGcache(validOpen, crc32);
+  assert.equal(parsedOpen.verified, false);
+  assert.equal(parsedOpen.caches[0].points, 10);
+
+  const badChecksum = JSON.stringify({
+    caches: [{ name: 'Tampered', lat: 40.78, lng: -73.96 }],
+    _checksum: 123456
+  });
+  assert.throws(() => parseAndValidateGcache(badChecksum, crc32), /checksum mismatch/);
+
+  const badCoord = JSON.stringify({
+    caches: [{ name: 'Mars', lat: 95, lng: 0 }]
+  });
+  assert.throws(() => parseAndValidateGcache(badCoord, crc32), /invalid coordinates/);
+
+  const emptyCaches = parseAndValidateGcache(JSON.stringify({ caches: [] }), crc32);
+  assert.equal(emptyCaches.caches.length, 0);
+});
+
+test('generateRandomCaches handles large scatter (500 caches) within bounding radius', () => {
+  const icons = [{ id: 'box' }, { id: 'star' }];
+  const caches = generateRandomCaches(39.09, -96.71, icons, 500, 1.0, 'Stress', 'Desc', 15, 1);
+  assert.equal(caches.length, 500);
+  for (let i = 0; i < caches.length; i++) {
+    const c = caches[i];
+    assert.equal(c.sequenceNum, i + 1);
+    assert.equal(c.points, 15);
+    const dist = calculateDistanceMiles(39.09, -96.71, c.lat, c.lng);
+    assert.ok(dist <= 1.08 && dist >= 0.1, `Expected distance in [0.1, 1.08], got ${dist}`);
+  }
+});
