@@ -17,6 +17,7 @@ import {
 import { computeSonarParams, getMasterVolume } from '../src/audio.js';
 import { buildGpxDocument, parseGpxToCaches } from '../src/gpx.js';
 import { escapeHtml } from '../src/ui.js';
+import { latLngToTileXY, computeCourseTileUrls } from '../src/tiles.js';
 import { crc32, mergeSettings, createDefaultSettings, generateExportData, state } from '../src/store.js';
 import { generateRandomCaches } from '../src/random_caches.js';
 
@@ -332,4 +333,32 @@ test('stepAdversaryPosition moves Hunter toward player at correct speed and catc
   // Within 30 ft triggers catch immediately
   const caught = stepAdversaryPosition(39.10005, -96.71, 39.1, -96.71, 1, 1);
   assert.equal(caught.caught, true);
+});
+
+test('latLngToTileXY and computeCourseTileUrls generate valid bounded tile URLs', () => {
+  const tile = latLngToTileXY(39.09, -96.71, 14);
+  assert.ok(tile.x > 0 && tile.y > 0);
+
+  // Empty points returns empty array
+  assert.deepEqual(computeCourseTileUrls([]), []);
+
+  // Small course generates street, satellite, and topo URLs
+  const pts = [
+    { lat: 29.892, lng: -98.004 },
+    { lat: 29.888, lng: -97.999 }
+  ];
+  const streetUrls = computeCourseTileUrls(pts, { mapStyle: 'street', zooms: [14, 15], maxTiles: 50 });
+  assert.ok(streetUrls.length >= 2 && streetUrls.length <= 50);
+  assert.ok(streetUrls[0].includes('tile.openstreetmap.org/'));
+
+  const satUrls = computeCourseTileUrls(pts, { mapStyle: 'satellite', zooms: [14], maxTiles: 20 });
+  assert.ok(satUrls[0].includes('arcgisonline.com'));
+
+  // Torture test: continental-wide bounding box strictly honors maxTiles cap
+  const hugeBox = [
+    { lat: 25.0, lng: -124.0 },
+    { lat: 48.0, lng: -70.0 }
+  ];
+  const capped = computeCourseTileUrls(hugeBox, { zooms: [14, 15, 16], maxTiles: 64 });
+  assert.equal(capped.length, 64);
 });

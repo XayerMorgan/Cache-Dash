@@ -199,6 +199,44 @@ body {
   background: currentColor;
 }
 
+.version-pill {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+  padding: 2px 6px;
+  border-radius: var(--radius-pill);
+}
+
+.offline-pack-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.offline-pack-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.offline-pack-actions .btn-secondary {
+  flex: 1;
+}
+
+.settings-version-footer {
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  padding: 4px 0 8px;
+}
+
 .kicker-badge {
   background: var(--brand-amber);
   color: #0f172a;

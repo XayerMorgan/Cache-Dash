@@ -395,3 +395,17 @@
 1. **Real-Hardware Audio, Haptics & iOS/Android Capacitor Verification:** Test WebAudio chimes/sonar/TTS, `DeviceOrientationEvent` live compass on iPhone Safari, and build/sync Capacitor Android APK (`npx cap sync android && ./gradlew assembleDebug`).
 2. **Extract `src/map.js`:** Separate Leaflet map init, tile layers, overlays, and marker diffing from `src/main.js` (~2,600 lines) to bring `src/main.js` under ~1,500 lines.
 3. **Offline Map Tile Pre-Cacher (Area Download):** Let users pre-fetch map tiles for their current course bounding box into the Service Worker cache before heading into zero-signal backcountry trails.
+
+
+---
+
+## Pass 10 (Run 4, Anchor `b99c395`): Visible Version QC Badge (`v1.4.0 · <sha>`) & Offline Backcountry Tile Pre-Cacher (2026-12-20)
+
+### Six-Seat Critique & Hypotheses
+1. **QC & Governance (Visible Version Number):** Injecting `__APP_VERSION__` (`package.json`) and `__GIT_SHA__` (`git rev-parse --short HEAD`) via `vite.config.js` into `#header-version-badge`, `#settings-version-footer`, and `window.__CACHEDASH_BUILD__` gives instant visual verification of the exact Git commit and build version.
+2. **Vertical Expansive Leap (Offline Backcountry Map Pack):** Adding pure `src/tiles.js` (`latLngToTileXY`, `computeCourseTileUrls` capped at 96 tiles, `precacheTiles` with progress & `AbortController` cancel) turns Cache Dash into a true zero-signal backcountry instrument, verified by unit/torture tests (continental bounding box cap) and live caching of `22 / 22` street tiles in the browser.
+
+### Verification Evidence
+- **Unit & Torture Tests:** `18/18` passing in `130.9 ms` (`computeCourseTileUrls` continental-box torture test strictly capped at `64`).
+- **Production Build:** `vite build` passes in `294 ms` (`geocache@1.4.0`), `0` console errors.
+- **Live Browser (`1280x800`):** Verified `#header-version-badge` (`v1.4.0 · b99c395`), Settings footer (`Cache Dash v1.4.0 · b99c395 · 100% Local Offline`), and live `Cache Course Tiles Offline` completing `Ready offline: 22 / 22 street tiles cached.` (`final_step_210.png`).

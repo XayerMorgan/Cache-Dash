@@ -37,6 +37,11 @@ import {
   stepAdversaryPosition
 } from './geo.js';
 import { CACHE_ICONS } from './icons.js';
+import { computeCourseTileUrls, precacheTiles } from './tiles.js';
+
+export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.4.0';
+export const GIT_SHA = typeof __GIT_SHA__ !== 'undefined' ? __GIT_SHA__ : 'dev';
+export const BUILD_LABEL = `v${APP_VERSION} · ${GIT_SHA}`;
 import {
   getMasterVolume as getAudioMasterVolume,
   playTargetLockTick as audioTargetLockTick,
@@ -2337,6 +2342,13 @@ window.actionProceedExport = async (mode) => {
 
 // --- Bootstrap & Event Wiring ---
 document.addEventListener('DOMContentLoaded', async () => {
+  // Stamp visible QC version badge in header, settings footer, and global metadata
+  const headerVer = document.getElementById('header-version-badge');
+  const footerVer = document.getElementById('settings-version-footer');
+  if (headerVer) headerVer.textContent = BUILD_LABEL;
+  if (footerVer) footerVer.textContent = `Cache Dash ${BUILD_LABEL} · 100% Local Offline`;
+  window.__CACHEDASH_BUILD__ = { version: APP_VERSION, gitSha: GIT_SHA, label: BUILD_LABEL };
+
   populateIconSelector();
   await initMap();
 
@@ -2847,6 +2859,67 @@ document.addEventListener('DOMContentLoaded', async () => {
       'info',
       2800
     );
+  });
+
+  // Offline Backcountry Map Tile Pre-Cacher
+  let tilePrecacheController = null;
+  const btnPrecache = document.getElementById('btn-precache-tiles');
+  const btnCancelPrecache = document.getElementById('btn-cancel-precache');
+  const packStatus = document.getElementById('offline-pack-status');
+  const packProgressWrap = document.getElementById('offline-pack-progress');
+  const packFill = document.getElementById('offline-pack-fill');
+
+  btnCancelPrecache?.addEventListener('click', () => {
+    if (tilePrecacheController) tilePrecacheController.abort();
+  });
+
+  btnPrecache?.addEventListener('click', async () => {
+    const points = state.caches.map((c) => ({ lat: c.lat, lng: c.lng }));
+    const home = getStoredHome();
+    if (home) points.push(home);
+    else if (map) points.push(map.getCenter());
+
+    const urls = computeCourseTileUrls(points, {
+      mapStyle: currentMapStyle,
+      zooms: [13, 14, 15, 16],
+      maxTiles: 96
+    });
+    if (urls.length === 0) {
+      showToast('Place or scatter caches first to pre-cache tiles.', 'warning');
+      return;
+    }
+
+    tilePrecacheController = new AbortController();
+    if (btnPrecache) btnPrecache.disabled = true;
+    if (btnCancelPrecache) btnCancelPrecache.hidden = false;
+    if (packProgressWrap) packProgressWrap.hidden = false;
+    if (packFill) packFill.style.width = '4%';
+    if (packStatus) packStatus.textContent = `Caching 0 / ${urls.length} ${currentMapStyle} tiles…`;
+
+    try {
+      const res = await precacheTiles(urls, {
+        signal: tilePrecacheController.signal,
+        onProgress: ({ completed, total }) => {
+          const pct = Math.max(4, Math.round((completed / total) * 100));
+          if (packFill) packFill.style.width = `${pct}%`;
+          if (packStatus) packStatus.textContent = `Caching ${completed} / ${total} ${currentMapStyle} tiles…`;
+        }
+      });
+      if (res.aborted) {
+        if (packStatus) packStatus.textContent = `Paused: ${res.cachedCount} tiles saved locally.`;
+        showToast(`Offline tile caching cancelled (${res.cachedCount} saved).`, 'info');
+      } else {
+        if (packStatus) packStatus.textContent = `Ready offline: ${res.cachedCount} / ${res.total} ${currentMapStyle} tiles cached.`;
+        showToast(`Cached ${res.cachedCount} map tiles for offline use!`, 'success', 3200);
+      }
+    } catch (err) {
+      if (packStatus) packStatus.textContent = `Could not cache tiles: ${err.message}`;
+      showToast(`Offline cache failed: ${err.message}`, 'error');
+    } finally {
+      tilePrecacheController = null;
+      if (btnPrecache) btnPrecache.disabled = false;
+      if (btnCancelPrecache) btnCancelPrecache.hidden = true;
+    }
   });
 
   document.getElementById('btn-reset-progress')?.addEventListener('click', async () => {

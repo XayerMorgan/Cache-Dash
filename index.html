@@ -48,6 +48,7 @@
             <div class="brand-kicker">
               <span class="brand-dot" aria-hidden="true"></span>
               <span>CACHE DASH</span>
+              <span class="version-pill" id="header-version-badge" title="Build version and git commit">v1.4.0</span>
             </div>
 
             <div class="header-actions" role="toolbar" aria-label="Mission tools">
@@ -496,6 +497,22 @@
             </div>
             <input type="checkbox" id="toggle-sim-gps" class="toggle-switch" />
           </div>
+
+          <div class="offline-pack-block">
+            <div class="setting-text">
+              <span class="setting-label">Offline Backcountry Map Pack</span>
+              <p class="setting-help" id="offline-pack-status">Pre-cache map tiles around your current course for zero-signal trails.</p>
+            </div>
+            <div class="offline-pack-progress" id="offline-pack-progress" hidden>
+              <div class="roster-progress-track">
+                <div id="offline-pack-fill" class="roster-progress-fill"></div>
+              </div>
+            </div>
+            <div class="offline-pack-actions">
+              <button type="button" class="btn-secondary" id="btn-precache-tiles">Cache Course Tiles Offline</button>
+              <button type="button" class="btn-secondary" id="btn-cancel-precache" hidden>Cancel</button>
+            </div>
+          </div>
         </div>
 
         <!-- Danger Zone -->
@@ -506,6 +523,8 @@
             <button type="button" class="btn-danger" id="btn-delete-all">Delete All Caches</button>
           </div>
         </div>
+
+        <div class="settings-version-footer" id="settings-version-footer">Cache Dash v1.4.0</div>
       </div>
     </section>
 
