@@ -34,7 +34,8 @@ import {
   computeCourseKey,
   evaluatePersonalBest,
   filterAndSortCaches,
-  stepAdversaryPosition
+  stepAdversaryPosition,
+  optimizeSequentialRoute
 } from './geo.js';
 import { CACHE_ICONS } from './icons.js';
 import { computeCourseTileUrls, precacheTiles } from './tiles.js';
@@ -1653,6 +1654,9 @@ function renderRoster() {
   const filterRow = document.getElementById('roster-filter-row');
   if (filterRow) filterRow.hidden = total === 0;
 
+  const optBtn = document.getElementById('btn-optimize-route');
+  if (optBtn) optBtn.hidden = total < 3 || !!state.settings.game?.isActive;
+
   if (total === 0) {
     container.innerHTML = `
       <div class="empty-state">
@@ -2801,6 +2805,59 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   document.getElementById('btn-roster-add')?.addEventListener('click', () => openAddCacheDrawer());
+
+  document.getElementById('btn-optimize-route')?.addEventListener('click', async () => {
+    if (state.caches.length < 3 || state.settings.game?.isActive) return;
+    const prevOrder = state.caches.map((c) => ({ id: c.id, sequenceNum: c.sequenceNum }));
+    const prevSeqFlag = !!state.settings.isSequential;
+    const home = getStoredHome();
+    const { orderedIds, beforeMiles, afterMiles, savedPct } = optimizeSequentialRoute(state.caches, home);
+
+    if (savedPct <= 0) {
+      if (!prevSeqFlag) {
+        await saveSettings({ isSequential: true });
+        renderAllSavedPins();
+        updateMissionHeader();
+      }
+      showToast('Route is already optimal!', 'info', 2200);
+      return;
+    }
+
+    const rankMap = new Map(orderedIds.map((id, idx) => [id, idx + 1]));
+    for (const c of state.caches) {
+      c.sequenceNum = rankMap.get(c.id) || c.sequenceNum;
+      await saveCache(c);
+    }
+    if (!prevSeqFlag) {
+      await saveSettings({ isSequential: true });
+    }
+    renderAllSavedPins();
+    renderRoster();
+    updateMissionHeader();
+
+    showToast(
+      `Route optimized: ${formatDistance(beforeMiles)} → ${formatDistance(afterMiles)} (-${savedPct}%)`,
+      'success',
+      6000,
+      {
+        label: 'Undo',
+        onClick: async () => {
+          const oldMap = new Map(prevOrder.map((o) => [o.id, o.sequenceNum]));
+          for (const c of state.caches) {
+            if (oldMap.has(c.id)) {
+              c.sequenceNum = oldMap.get(c.id);
+              await saveCache(c);
+            }
+          }
+          if (!prevSeqFlag) await saveSettings({ isSequential: false });
+          renderAllSavedPins();
+          renderRoster();
+          updateMissionHeader();
+          showToast('Previous route order restored', 'info', 2200);
+        }
+      }
+    );
+  });
 
   // Settings Controls
   document.getElementById('toggle-sequence')?.addEventListener('change', async (e) => {

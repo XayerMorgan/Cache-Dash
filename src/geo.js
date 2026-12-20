@@ -155,6 +155,96 @@ export function stepAdversaryPosition(advLat, advLng, playerLat, playerLng, spee
   };
 }
 
+export function computeRouteDistanceMiles(orderedCaches, startPoint = null) {
+  if (!Array.isArray(orderedCaches) || orderedCaches.length === 0) return 0;
+  let total = 0;
+  let prev =
+    startPoint && Number.isFinite(startPoint.lat) && Number.isFinite(startPoint.lng)
+      ? startPoint
+      : null;
+  for (const c of orderedCaches) {
+    if (prev) total += calculateDistanceMiles(prev.lat, prev.lng, c.lat, c.lng);
+    prev = c;
+  }
+  return total;
+}
+
+/**
+ * Nearest-Neighbor + 2-opt path optimizer for Sequential Mode courses.
+ * Returns { orderedIds, beforeMiles, afterMiles, savedPct } without mutating inputs.
+ */
+export function optimizeSequentialRoute(caches, startPoint = null) {
+  const list = [...(Array.isArray(caches) ? caches : [])].sort(
+    (a, b) => (a.sequenceNum || 0) - (b.sequenceNum || 0) || (a.timestamp || 0) - (b.timestamp || 0)
+  );
+  if (list.length < 3) {
+    const dist = computeRouteDistanceMiles(list, startPoint);
+    return { orderedIds: list.map((c) => c.id), beforeMiles: dist, afterMiles: dist, savedPct: 0 };
+  }
+
+  const beforeMiles = computeRouteDistanceMiles(list, startPoint);
+
+  // 1. Greedy Nearest-Neighbor seed (from startPoint if available, else cache #1)
+  const remaining = [...list];
+  const route = [];
+  let cursor =
+    startPoint && Number.isFinite(startPoint.lat) && Number.isFinite(startPoint.lng)
+      ? startPoint
+      : remaining.shift();
+  if (cursor && cursor.id) route.push(cursor);
+
+  while (remaining.length > 0) {
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < remaining.length; i++) {
+      const d = calculateDistanceMiles(cursor.lat, cursor.lng, remaining[i].lat, remaining[i].lng);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    cursor = remaining.splice(bestIdx, 1)[0];
+    route.push(cursor);
+  }
+
+  // 2. 2-opt local search refinement (capped at 40 passes for instant <5ms execution)
+  const n = route.length;
+  let improved = true;
+  let passes = 0;
+  while (improved && passes < 40) {
+    improved = false;
+    passes += 1;
+    for (let i = 0; i < n - 2; i++) {
+      for (let k = i + 2; k < n; k++) {
+        const a = i === 0 ? startPoint : route[i - 1];
+        const b = route[i];
+        const c = route[k];
+        const d = k + 1 < n ? route[k + 1] : null;
+
+        const currentEdge =
+          (a ? calculateDistanceMiles(a.lat, a.lng, b.lat, b.lng) : 0) +
+          (d ? calculateDistanceMiles(c.lat, c.lng, d.lat, d.lng) : 0);
+        const swappedEdge =
+          (a ? calculateDistanceMiles(a.lat, a.lng, c.lat, c.lng) : 0) +
+          (d ? calculateDistanceMiles(b.lat, b.lng, d.lat, d.lng) : 0);
+
+        if (swappedEdge + 1e-6 < currentEdge) {
+          const reversed = route.slice(i, k + 1).reverse();
+          route.splice(i, k - i + 1, ...reversed);
+          improved = true;
+        }
+      }
+    }
+  }
+
+  const afterMiles = computeRouteDistanceMiles(route, startPoint);
+  if (afterMiles >= beforeMiles) {
+    return { orderedIds: list.map((c) => c.id), beforeMiles, afterMiles: beforeMiles, savedPct: 0 };
+  }
+  const savedPct = beforeMiles > 0 ? Math.round(((beforeMiles - afterMiles) / beforeMiles) * 100) : 0;
+  return { orderedIds: route.map((c) => c.id), beforeMiles, afterMiles, savedPct };
+}
+
 export function parseAndValidateGcache(jsonText, crc32Fn) {
   let data;
   try {

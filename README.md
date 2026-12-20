@@ -8,11 +8,12 @@ Cache Dash is a privacy-first, offline geocaching and outdoor racing app. The Ca
 - Tactical HUD with interactive compass dial (iOS compass calibration + 1-tap target framing), distance, dashed target line, and live GPS breadcrumb trail
 - Hands-free check-in inside the trigger radius, animated capture shockwaves, score combos (2x / 3x), and per-course Personal Bests
 - Local Run History in IndexedDB with 1-tap map trail preview and standard **GPX 1.1** route export
-- Live Roster search and status filtering (`All / Left / Done`), optional sequential routes, Daylight/Night themes, and imperial or metric units
-- Street, satellite, and topographic maps (100% offline-bundled Leaflet CSS & SVG pins)
+- Live Roster search and status filtering (`All / Left / Done`), optional sequential routes with 1-tap **Smart Route Optimizer** (2-opt shortest path + Undo), Daylight/Night themes, and imperial or metric units
+- Street, satellite, and topographic maps (100% offline-bundled Leaflet CSS & SVG pins) plus 1-tap **Offline Backcountry Map Pack** tile pre-caching
 - Adversary mode (Stalker, Hunter, Slayer), master volume control, and warm/cold proximity sonar with optional local text-to-speech
 - Indoor test mode: click the map to walk a course without GPS
-- Import and export checksummed `.gcache` files (plain JSON) or import standard `.gpx` waypoint/track files via picker or drag-and-drop
+- Zero-server **Shareable Course Links** (`#course=...`), checksummed `.gcache` import/export, and standard `.gpx` 1.1 waypoint/track import via picker or drag-and-drop
+- Visible build version & git-SHA QC badge (`v1.5.0 · <sha>`) in the header and settings footer
 - Desktop keyboard shortcuts (`A` Add, `R` Roster, `F` Fit All, `M` Map Style, `N` Next Target, `?` Field Guide, `Esc` Close)
 
 ## Tech stack

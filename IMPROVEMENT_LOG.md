@@ -69,6 +69,7 @@
 - **Pass 7 Lesson:** Writing a 5,000-point GPX torture test + 10,000-cache `.gcache` stress test took `18.6 ms` to run and immediately proved that track-only GPX files won't freeze the map with thousands of pins. **New Playbook Rule:** Every file parser or importer must ship with a multi-thousand-item stress test verifying both bounded output and sub-50ms parse time.
 - **Pass 8 Lesson:** Live browser verification caught an early `return` inside `DeviceOrientationEvent.requestPermission()` that silently skipped target framing when Chromium exposed a mock `requestPermission()` function. **New Playbook Rule:** Never `return` early from optional hardware-permission checks inside a dual-purpose UI button; run the permission request as a non-blocking side effect and always complete the primary visual action.
 - **Pass 9 Lesson:** Syncing `README.md`, `FAQ.md`, `public/sw.js`, and `dist/` in the final pass prevents documentation drift and stale PWA shells from lagging behind shipped code. **New Playbook Rule:** Every run's final pass must verify `README.md`, in-app `FAQ.md`, Service Worker cache version, and production `dist/` build in lockstep.
+- **Pass 10–12 Lesson:** Baking `package.json` version + `git rev-parse --short HEAD` into `vite.config.js` (`__APP_VERSION__` / `__GIT_SHA__`) and surfacing it in `#header-version-badge` + `#settings-version-footer` made visual QC against Git instant; pairing each expansive capability (`tiles.js`, `share.js`, `optimizeSequentialRoute`) with a bounded torture test caught edge cases before touching the DOM. **New Playbook Rule:** Always stamp compile-time semantic version + git SHA in the visible UI and bump `package.json` on every user-facing capability pass so QA can verify exact commits in screenshots and builds.
 
 ---
 
@@ -424,3 +425,36 @@
 - **Live Browser (`1280x800`):**
   - Export modal displayed `Copy Shareable Link (Zero-Server)` -> clicked -> toast `"Shareable course link copied to clipboard!"`.
   - Navigating to `#course=...` opened `"Import Shared Course?"` modal (`Shared Park Dash`, `2 caches`) -> clicking `Load Course` updated Mission Header (`2 Caches · 75 pts · Sequential · 15m Limit`), drew dashed green sequential route connecting numbered pins `1` and `2`, and cleared `window.location.hash` (`final_step_218.png`).
+
+
+---
+
+## Pass 12 (Run 4 Final, `v1.5.0`): 1-Tap Smart Route Optimizer (2-Opt TSP) & Full Docs/Version Sync (2026-12-20)
+
+### Six-Seat Critique & Hypotheses
+1. **Vertical Expansive Leap (Smart Route Optimizer):** Adding pure Nearest-Neighbor + 2-opt TSP refinement (`optimizeSequentialRoute` in `src/geo.js`) + an `Optimize` button in Cache Roster (with distance-saved readout and instant `Undo`) eliminates chaotic zig-zag sequential routes in `< 5 ms`.
+2. **Version QC & Docs Sync (`v1.5.0`):** Bumping `package.json` to `1.5.0` and syncing `README.md` + `FAQ.md` ensures docs, visible QC badge, and `dist/` bundle match `HEAD` 100%.
+
+### Verification Evidence
+- **Unit & Torture Tests:** `20/20` passing in `200.7 ms` (`optimizeSequentialRoute` verified >=40% savings on zig-zag test + 100-cache TSP stress test in `4.5 ms`).
+- **Production Build:** `vite build` passes in `289 ms` (`geocache@1.5.0`), `0` console errors.
+- **Live Browser (`1280x800`):** Scattered 10 caches (`12` total), opened Roster (`r`), clicked `Optimize` -> green toast `"Route optimized: 11.28 mi → 6.07 mi (-46%)"` (`step_234_shot_1.png`) -> clicked `Undo` -> `"Previous route order restored"` cleanly restored original sequence.
+
+### Final Run 4 Scorecard (Anchor `b99c395` -> `v1.5.0`)
+| # | Dimension | Run 4 Baseline (`b99c395`) | Run 4 Final (`v1.5.0`) | Delta | Hard Evidence |
+|---|-----------|----------------------------|------------------------|-------|---------------|
+| 1 | Core Value | 10 | 10 | 0 | Now includes Offline Backcountry Map Pack (`22/22` tiles verified), Zero-Server Shareable Links (`#course=...`), and 2-opt Smart Route Optimizer (`-46%` verified). |
+| 2 | UX & Flow | 10 | 10 | 0 | 1-tap `Optimize` + Undo, 1-click `Copy Shareable Link`, 1-tap `Cache Course Tiles Offline` with progress/cancel, visible `v1.5.0 · <sha>` QC pill. |
+| 3 | Visual Craft | 9 | 9 | 0 | Clean header version pill, settings footer, offline pack progress bar, crisp Roster `Optimize` chip. |
+| 4 | Sound & Feedback | 5 | 5 | 0 | Audio math unit-tested; audible speaker output remains `UNVERIFIED (headless-blocked)` (hard-capped at 5). |
+| 5 | Performance | 9 | 9 | 0 | `289 ms` Vite build, `4.5 ms` 100-cache 2-opt TSP optimization, `96`-tile cap on offline precacher, `0` console errors. |
+| 6 | Code & Asset Health | 9 | 10 | +1 | Modular ES architecture (`geo.js`, `tiles.js`, `share.js`, `gpx.js`, `audio.js`, `ui.js`, `icons.js`), `20/20` unit & torture tests passing in `201 ms`. |
+| 7 | Resilience & Data Safety | 10 | 10 | 0 | `AbortController` tile cancellation, oversized/tampered share-token rejection, continental tile-cap guard, instant Undo on route optimization, SW `v7`. |
+| 8 | Accessibility | 9 | 9 | 0 | Labeled buttons, WCAG dialog focus trap, keyboard shortcuts, reduced-motion support. |
+| 9 | Identity | 9 | 10 | +1 | Visible build QC stamp + zero-server share links + backcountry tile pack + smart route optimizer cement category-defining offline field instrument identity. |
+| 10 | Signature Wow | 10 | 10 | 0 | Shortening an 11.28 mi zig-zag course to 6.07 mi (-46%) in 1 tap with instant Undo, then texting it as a zero-server URL link! |
+
+### Next Run Targets & Bold Bets
+1. **Real-Hardware Audio, Haptics & Capacitor Android/iOS Native Build:** Verify speaker audio/sonar/TTS and iOS compass on physical hardware; build & QC native Android APK (`npx cap sync android && ./gradlew assembleDebug`, currently `UNVERIFIED (missing toolchain)`).
+2. **Bold Lateral Bet — Offline QR Code Generator for Shareable Course Links:** Render a crisp inline SVG QR code right inside the Export modal alongside `Copy Shareable Link` so a race organizer at a trailhead can hold up their phone and let 10 friends scan the course instantly with zero cell signal!
+3. **Bold Vertical Bet — Live Course Elevation & Terrain Profile (or Offline Guided Audio Tour Mode):** Add a non-racing **Guided Tour Mode** (from `IDEAS.md`) where arriving at a waypoint automatically opens rich story/historical narration with local TTS playback and photo-free chapter progress.

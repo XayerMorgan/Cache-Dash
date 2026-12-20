@@ -12,7 +12,8 @@ import {
   computeCourseKey,
   evaluatePersonalBest,
   filterAndSortCaches,
-  stepAdversaryPosition
+  stepAdversaryPosition,
+  optimizeSequentialRoute
 } from '../src/geo.js';
 import { computeSonarParams, getMasterVolume } from '../src/audio.js';
 import { buildGpxDocument, parseGpxToCaches } from '../src/gpx.js';
@@ -395,4 +396,29 @@ test('shareable course link codec round-trips Unicode courses and rejects tamper
   assert.throws(() => encodeCourseToShareToken({ caches: [] }), /Add at least one cache/);
   assert.throws(() => decodeCourseFromShareToken('!!!not-valid-base64!!!'), /Invalid or corrupted/);
   assert.throws(() => decodeCourseFromShareToken('A'.repeat(25000)), /exceeds maximum length/);
+});
+
+test('optimizeSequentialRoute shortens zig-zag courses and scales cleanly to 100 caches', () => {
+  // Deliberate zig-zag order across 4 collinear points
+  const zigzag = [
+    { id: 'a', lat: 39.0, lng: -96.7, sequenceNum: 1 },
+    { id: 'b', lat: 39.03, lng: -96.7, sequenceNum: 2 },
+    { id: 'c', lat: 39.01, lng: -96.7, sequenceNum: 3 },
+    { id: 'd', lat: 39.02, lng: -96.7, sequenceNum: 4 }
+  ];
+  const res = optimizeSequentialRoute(zigzag);
+  assert.ok(res.afterMiles < res.beforeMiles, `Expected shorter route: ${res.afterMiles} < ${res.beforeMiles}`);
+  assert.ok(res.savedPct >= 40, `Expected >=40% savings, got ${res.savedPct}%`);
+  assert.deepEqual(res.orderedIds, ['a', 'c', 'd', 'b']);
+
+  // 100-cache stress test completes fast and never worsens distance
+  const big = Array.from({ length: 100 }, (_, i) => ({
+    id: `N${i}`,
+    lat: 39 + Math.sin(i * 1.7) * 0.05,
+    lng: -96.7 + Math.cos(i * 2.3) * 0.05,
+    sequenceNum: i + 1
+  }));
+  const bigRes = optimizeSequentialRoute(big, { lat: 39, lng: -96.7 });
+  assert.equal(bigRes.orderedIds.length, 100);
+  assert.ok(bigRes.afterMiles <= bigRes.beforeMiles);
 });

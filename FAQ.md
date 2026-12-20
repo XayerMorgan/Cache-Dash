@@ -19,20 +19,20 @@ Every cache has a custom point value. Fast captures chain into live score multip
 - **2x Combo:** Captured within **90 seconds** of the previous cache.
 - **3x Combo:** Captured within **45 seconds** of the previous cache.
 
-### Sequential Mode
-Enable **Enforce Sequential Order** inside **Rules & Settings** to turn your map into a numbered route (`1 → 2 → 3`) with dashed trail connectors. You can reorder stops anytime using the up/down buttons inside the **Roster** drawer.
+### Sequential Mode & Smart Route Optimizer
+Enable **Enforce Sequential Order** inside **Rules & Settings** to turn your map into a numbered route (`1 → 2 → 3`) with dashed trail connectors. You can reorder stops anytime in the **Roster** drawer—or tap **Optimize** to automatically reorder stops into the shortest path (with 1-tap Undo).
 
 ---
 
 ## Maps, Sharing & Open `.gcache` / `.gpx` Formats
 
 ### Sharing & Importing Maps
-- Tap the **Export** button in the top bar to save a checksum-verified `.gcache` file (or share via your mobile OS Share Sheet).
+- Tap the **Export** button in the top bar to **Copy Shareable Link (Zero-Server)** (encodes your entire course right into a `#course=...` URL with no backend!) or save a checksum-verified `.gcache` file.
 - Tap **Import** (or **drag and drop** a file onto the map) to load any `.gcache`, open `.json`, or standard **`.gpx` 1.1** waypoint/route/track file. Cache Dash restores the mission title, story, sequential rules, and frames the map automatically.
 
-### Map Styles & Themes
+### Map Styles, Themes & Offline Map Pack
 - Use the right-hand rail to cycle between **Street**, **Satellite**, and **Topographic** maps, toggle **Follow Location**, or **Fit All Caches**.
-- Switch between **Daylight** and **Night** themes or **ft / mi** and **m / km** inside **Rules & Settings**.
+- Switch between **Daylight** and **Night** themes or **ft / mi** and **m / km** inside **Rules & Settings**, or tap **Cache Course Tiles Offline** to pre-download map tiles around your course for zero-signal trails.
 
 ---
 
