@@ -63,6 +63,7 @@
 - **Pass 1 Lesson:** Testing the *interaction claim* of a UI banner ("Tap the map or drag the pin to fine-tune position") exposed a hidden blocking backdrop bug (`#drawer-backdrop` intercepts map clicks and dismisses the Add Cache drawer). **New Playbook Rule:** For every instructional banner or hint in the UI, explicitly test the exact user gesture it promises in the browser.
 - **Pass 2 Lesson:** Inspecting the actual `step_88_shot_1.png` screenshot of the new left-docked Cache Designer revealed a 68px horizontal overlap with the centered top Mission Header (`left: 320px` vs drawer `right: 388px`) that functional tests alone didn't fail on. **New Playbook Rule:** Whenever introducing a non-modal floating panel, check its bounding box against *all* persistent HUD chrome at `1280x800` and `390x844`.
 - **Pass 3 Lesson:** Fading out persistent header/dock chrome during Cache Designer mode (`body.designer-open`) solved the overlap by *subtraction* rather than complex layout math, improving both desktop and mobile map visibility simultaneously. **New Playbook Rule:** Before adding complex responsive offset math to resolve overlapping overlays, first ask if the conflicting chrome should be hidden while that mode is active.
+- **Pass 4 Lesson:** Extracting `src/audio.js` and `filterAndSortCaches()` unlocked direct unit testing for audio clamping/sonar math and Roster filtering while keeping `src/main.js` focused on orchestration. **New Playbook Rule:** Whenever adding a new feature, isolate its pure state/formatting/filtering logic into a side-effect-free module first so unit tests cover edge cases before touching the DOM.
 
 ---
 
@@ -205,4 +206,39 @@
 1. **Modularize `src/main.js` (~2,850 lines):** Split audio engine (`src/audio.js`), map/overlays (`src/map.js`), and UI drawers/modals (`src/ui.js`) + optimize `renderAllSavedPins()` to diff/update markers incrementally instead of tearing down all markers on target switch.
 2. **Real-Device Audio & Compass Verification + Roster Search/Filter:** Manually verify WebAudio chimes, sonar, and TTS on real desktop/mobile speakers, and add a search/filter bar to Roster for large 25+ cache courses.
 3. **Run History Log & GPX Export:** Store completed run summaries (date, score, time, distance, route) in IndexedDB so players can review past runs or export their trail as standard `.gpx`.
+
+---
+
+## Pass 4 (Run 2): Audio Module Extraction, Incremental Marker Diffing & Roster Search/Filter (2026-12-20)
+
+### Critique Summary (5 Seats)
+- **Confused new user:** With 15+ caches in the Roster, there was no search input or status filter (`All` / `Left` / `Done`) to isolate remaining targets during a race.
+- **Performance engineer:** `renderAllSavedPins()` tore down and recreated every Leaflet marker DOM node on every target lock or capture, causing unnecessary DOM thrashing on larger courses; audio synthesis/sonar/TTS logic was still tangled inside `src/main.js`.
+- **Competitor:** Large city hunts need instant Roster search/filtering and flicker-free marker state transitions.
+
+### Changes Shipped
+1. **Extracted `src/audio.js`:** Isolated WebAudio synthesis, master volume clamping (`getMasterVolume`), proximity sonar math (`computeSonarParams`), local TTS, and sonar scheduling from `src/main.js`.
+2. **Incremental Marker Diffing (`src/main.js`):** Upgraded `renderAllSavedPins()` to diff markers in-place by visual key (`completed|target|faded|seqOrIcon`), removing only deleted IDs, updating `setIcon`/`setLatLng`/`dragging` only when changed, and resolving live cache state dynamically in popups and handlers.
+3. **Roster Live Search & Status Filter (`index.html`, `src/style.css`, `src/geo.js`, `src/main.js`):** Added `Search caches or clues…` input + `All | Left | Done` segmented filter backed by pure `filterAndSortCaches()` and a 1-click `Reset Filter` empty state.
+
+### Verification Evidence
+- **Unit Tests:** `12/12` passing in `84.3 ms` (added `filterAndSortCaches` and `computeSonarParams`/`getMasterVolume` tests).
+- **Production Build:** `vite build` passes in `268 ms`, `0` console errors.
+- **Live Browser (`1280x800`):**
+  - Scattered 15 caches (`16` total), opened Roster via `r` (`step_132_shot_1.png`), verified search `#12` → 1 match, `nonexistentxyz` → `"No Matching Caches"` + `"Reset Filter"` restore.
+  - During active race, verified `Done` (1 secured) and `Left` (15 remaining, `step_143_shot_1.png`) filters plus smooth incremental target lock switching (`🎯`).
+
+### Scorecard After Pass 4
+| # | Dimension | Pass 3 | Pass 4 | Delta | Evidence |
+|---|-----------|--------|--------|-------|----------|
+| 1 | Core value | 9 | 9 | 0 | Maintained; large-course navigation improved via Roster filtering. |
+| 2 | User experience | 9 | 9 | 0 | Live search + `All/Left/Done` + 1-click Reset Filter verified (`step_132`, `step_143`). |
+| 3 | Visual craft | 9 | 9 | 0 | Compact filter strip matches segmented control design tokens cleanly. |
+| 4 | Sound and feedback | 5 | 5 | 0 | Sonar & volume math unit-tested in `src/audio.js`; audible output still UNVERIFIED in headless browser. |
+| 5 | Performance | 8 | 9 | +1 | Incremental marker diffing eliminates full-layer DOM teardown on target switch/capture; `268 ms` build. |
+| 6 | Code health | 8 | 9 | +1 | `src/audio.js` extracted, `filterAndSortCaches` pure, `12/12` unit tests passing in `84 ms`. |
+| 7 | Reliability | 9 | 9 | 0 | Dynamic cache lookups inside diffed marker popups prevent stale-closure bugs. |
+| 8 | Accessibility | 9 | 9 | 0 | `aria-label` on search input and status filter group. |
+| 9 | Identity | 9 | 9 | 0 | Consistent Field Instrument styling. |
+| 10 | Wow | 9 | 9 | 0 | Targeted in Pass 5 (Run History & `.gpx` trail export). |
 

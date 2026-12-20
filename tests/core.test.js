@@ -10,8 +10,10 @@ import {
   parseAndValidateGcache,
   appendTrailPoint,
   computeCourseKey,
-  evaluatePersonalBest
+  evaluatePersonalBest,
+  filterAndSortCaches
 } from '../src/geo.js';
+import { computeSonarParams, getMasterVolume } from '../src/audio.js';
 import { crc32, mergeSettings, createDefaultSettings, generateExportData, state } from '../src/store.js';
 import { generateRandomCaches } from '../src/random_caches.js';
 
@@ -189,4 +191,45 @@ test('computeCourseKey and evaluatePersonalBest track course PBs accurately', ()
   const higherScore = evaluatePersonalBest(fasterTie.record, { score: 150, elapsedSeconds: 210, distanceMiles: 0.9 });
   assert.equal(higherScore.isNewBest, true);
   assert.equal(higherScore.record.score, 150);
+});
+
+test('filterAndSortCaches filters by query/status and sorts by distance or sequence', () => {
+  const caches = [
+    { id: '1', name: 'Oak Tree', desc: 'Near creek', lat: 39.12, lng: -96.71, sequenceNum: 2, checkedInTime: null },
+    { id: '2', name: 'Summit Flag', desc: 'Top ridge', lat: 39.091, lng: -96.71, sequenceNum: 1, checkedInTime: 1000 },
+    { id: '3', name: 'Bridge Stash', desc: 'Under oak beam', lat: 39.1, lng: -96.71, sequenceNum: 3, checkedInTime: null }
+  ];
+
+  // Query matches name or description
+  const oakMatches = filterAndSortCaches(caches, { query: 'oak' });
+  assert.deepEqual(
+    oakMatches.map((c) => c.id),
+    ['1', '3']
+  );
+
+  // Status filter: remaining vs secured
+  assert.equal(filterAndSortCaches(caches, { status: 'remaining' }).length, 2);
+  assert.deepEqual(
+    filterAndSortCaches(caches, { status: 'secured' }).map((c) => c.id),
+    ['2']
+  );
+
+  // Distance sort from home
+  const byDist = filterAndSortCaches(caches, { sortMode: 'distance', home: { lat: 39.09, lng: -96.71 } });
+  assert.deepEqual(
+    byDist.map((c) => c.id),
+    ['2', '3', '1']
+  );
+});
+
+test('computeSonarParams and getMasterVolume clamp audio bounds safely', () => {
+  assert.equal(getMasterVolume({ soundVolume: 0.5 }), 0.5);
+  assert.equal(getMasterVolume({ soundVolume: 5 }), 1);
+  assert.equal(getMasterVolume({ soundVolume: -1 }), 0.05);
+  assert.equal(getMasterVolume({}), 0.7);
+
+  const far = computeSonarParams(2000, 75);
+  const close = computeSonarParams(75, 75);
+  assert.ok(close.freq > far.freq, 'Closer target should produce higher sonar pitch');
+  assert.ok(close.nextDelayMs < far.nextDelayMs, 'Closer target should produce faster sonar ping');
 });

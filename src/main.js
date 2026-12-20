@@ -20,8 +20,19 @@ import {
   computeComboMultiplier,
   appendTrailPoint,
   computeCourseKey,
-  evaluatePersonalBest
+  evaluatePersonalBest,
+  filterAndSortCaches
 } from './geo.js';
+import {
+  getMasterVolume as getAudioMasterVolume,
+  playTargetLockTick as audioTargetLockTick,
+  playCaptureChime as audioCaptureChime,
+  playVictoryFanfare as audioVictoryFanfare,
+  playRedAlert as audioRedAlert,
+  speakLocal as audioSpeakLocal,
+  stopSonarLoop,
+  scheduleSonarPing as audioScheduleSonarPing
+} from './audio.js';
 import { marked } from 'marked';
 import faqRaw from '../FAQ.md?raw';
 import NoSleep from 'nosleep.js';
@@ -90,13 +101,13 @@ let runTrailLayer = null;
 let runTrailPoints = [];
 
 let gameTimerInterval = null;
-let sonarTimeout = null;
 let wakeLock = null;
 let autoConfirmActive = false;
 let lastAlertTime = 0;
-let globalAudioCtx = null;
 let selectedIconId = 'box';
 let rosterSortMode = 'sequence'; // 'sequence' | 'distance'
+let rosterStatusFilter = 'all'; // 'all' | 'remaining' | 'secured'
+let rosterSearchQuery = '';
 let simGpsEnabled = false;
 let activeDrawerId = null;
 let modalCloseHandler = null;
@@ -258,119 +269,21 @@ async function releaseWakeLock() {
   } catch (_) {}
 }
 
-// --- Audio & Local TTS Engine ---
-function getAudioContext() {
-  if (!globalAudioCtx) {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (AudioCtx) globalAudioCtx = new AudioCtx();
-  }
-  if (globalAudioCtx && globalAudioCtx.state === 'suspended') {
-    globalAudioCtx.resume().catch(() => {});
-  }
-  return globalAudioCtx;
-}
-
-function getMasterVolume() {
-  const v = Number(state.settings.soundVolume);
-  return Number.isFinite(v) ? Math.max(0.05, Math.min(1, v)) : 0.7;
-}
-
-function playTone(freq, duration = 0.18, type = 'sine', volume = 0.08, delay = 0) {
-  if (!state.settings.soundEnabled) return;
-  try {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-    const scaledVol = Math.max(0.002, volume * getMasterVolume());
-    const start = ctx.currentTime + delay;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, start);
-    gain.gain.setValueAtTime(scaledVol, start);
-    gain.gain.exponentialRampToValueAtTime(0.0008, start + duration);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(start);
-    osc.stop(start + duration + 0.02);
-  } catch (_) {}
-}
-
-function playTargetLockTick() {
-  const jitter = 0.96 + Math.random() * 0.08;
-  playTone(620 * jitter, 0.06, 'sine', 0.05, 0);
-  playTone(840 * jitter, 0.08, 'triangle', 0.045, 0.045);
-}
-
-function playCaptureChime(combo = 1) {
-  const base = combo >= 3 ? 660 : combo === 2 ? 587 : 523.25;
-  playTone(base, 0.14, 'triangle', 0.1, 0);
-  playTone(base * 1.25, 0.16, 'triangle', 0.1, 0.09);
-  playTone(base * 1.5, 0.28, 'sine', 0.11, 0.18);
-}
-
-function playVictoryFanfare() {
-  const notes = [523.25, 659.25, 783.99, 1046.5];
-  notes.forEach((n, idx) => playTone(n, 0.26, 'triangle', 0.1, idx * 0.11));
-}
-
-function playRedAlert() {
-  if (!state.settings.soundEnabled) return;
-  try {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(780, ctx.currentTime);
-    osc.frequency.setValueAtTime(560, ctx.currentTime + 0.12);
-    gain.gain.setValueAtTime(Math.max(0.005, 0.06 * getMasterVolume()), ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.36);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.38);
-  } catch (_) {}
-}
-
-function speakLocal(text) {
-  if (!state.settings.voiceEnabled || !('speechSynthesis' in window)) return;
-  try {
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.rate = 1.05;
-    window.speechSynthesis.speak(utter);
-  } catch (_) {}
-}
-
-function stopSonarLoop() {
-  if (sonarTimeout) {
-    clearTimeout(sonarTimeout);
-    sonarTimeout = null;
-  }
-}
+// --- Audio & Local TTS Engine (delegated to src/audio.js) ---
+const getMasterVolume = () => getAudioMasterVolume(state.settings);
+const playTargetLockTick = () => audioTargetLockTick(state.settings);
+const playCaptureChime = (combo = 1) => audioCaptureChime(state.settings, combo);
+const playVictoryFanfare = () => audioVictoryFanfare(state.settings);
+const playRedAlert = () => audioRedAlert(state.settings);
+const speakLocal = (text) => audioSpeakLocal(state.settings, text);
 
 function scheduleSonarPing() {
-  stopSonarLoop();
-  if (!state.settings.game?.isActive || !state.settings.sonarEnabled || !state.settings.soundEnabled) {
-    return;
-  }
-
-  const targetId = state.settings.game.activeTargetId;
-  const home = getStoredHome();
-  const target = state.caches.find((c) => c.id === targetId && !c.checkedInTime);
-
-  let nextDelay = 2600;
-  if (home && target) {
-    const distFeet = calculateDistanceMiles(home.lat, home.lng, target.lat, target.lng) * 5280;
-    const triggerFt = state.settings.triggerRadiusFt || 75;
-    // Scale warmth from 0 (1500+ ft) to 1 (at trigger radius)
-    const warmth = Math.max(0, Math.min(1, 1 - (distFeet - triggerFt) / 1400));
-    const freq = 380 + warmth * 680;
-    nextDelay = Math.round(2800 - warmth * 2300);
-    playTone(freq, 0.09, 'sine', 0.06);
-  }
-
-  sonarTimeout = setTimeout(scheduleSonarPing, nextDelay);
+  audioScheduleSonarPing({
+    getSettings: () => state.settings,
+    getCaches: () => state.caches,
+    getHome: getStoredHome,
+    calcDistanceMiles: calculateDistanceMiles
+  });
 }
 
 // --- Theme & Map Style ---
@@ -1488,104 +1401,141 @@ function createCustomIcon(iconId, isTarget = false, isFaded = false) {
 function renderAllSavedPins() {
   if (!map) return;
 
-  Object.values(mapMarkers).forEach((m) => map.removeLayer(m));
-  Object.keys(mapMarkers).forEach((k) => delete mapMarkers[k]);
-
   const gameActive = !!state.settings.game?.isActive;
   const sortedCaches = [...state.caches].sort((a, b) =>
     state.settings.isSequential ? (a.sequenceNum || 0) - (b.sequenceNum || 0) : (a.timestamp || 0) - (b.timestamp || 0)
   );
 
-  sortedCaches.forEach((cache, index) => {
-    const isCompleted = !!cache.checkedInTime;
-    const isTarget = gameActive && cache.id === state.settings.game.activeTargetId;
-    const isFaded = gameActive && !isTarget && !isCompleted;
+  // 1. Remove markers for deleted caches only
+  const activeIds = new Set(sortedCaches.map((c) => c.id));
+  for (const existingId of Object.keys(mapMarkers)) {
+    if (!activeIds.has(existingId)) {
+      map.removeLayer(mapMarkers[existingId]);
+      delete mapMarkers[existingId];
+    }
+  }
 
-    let markerIcon;
-    if (isCompleted) {
-      markerIcon = L.divIcon({
-        className: 'custom-l-icon-completed',
-        html: `<div class="pin-bubble pin-completed"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="3" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg></div>`,
-        iconSize: [34, 34],
-        iconAnchor: [17, 17]
-      });
-    } else if (state.settings.isSequential) {
-      const seqNum = cache.sequenceNum || index + 1;
-      const size = isTarget ? 50 : 38;
-      const classes = ['pin-bubble', isTarget ? 'pin-target' : 'pin-seq', isFaded ? 'pin-faded' : '']
-        .filter(Boolean)
-        .join(' ');
-      markerIcon = L.divIcon({
-        className: 'custom-l-icon-sequence',
-        html: `<div class="${classes}">${seqNum}</div>`,
-        iconSize: [size, size],
-        iconAnchor: [size / 2, size / 2]
-      });
-    } else {
-      markerIcon = createCustomIcon(cache.iconId, isTarget, isFaded);
+  // 2. Create or incrementally diff existing markers without DOM teardown
+  sortedCaches.forEach((cache, index) => {
+    const cacheId = cache.id;
+    const isCompleted = !!cache.checkedInTime;
+    const isTarget = gameActive && cacheId === state.settings.game.activeTargetId;
+    const isFaded = gameActive && !isTarget && !isCompleted;
+    const seqNum = cache.sequenceNum || index + 1;
+    const visualKey = `${isCompleted ? 1 : 0}|${isTarget ? 1 : 0}|${isFaded ? 1 : 0}|${state.settings.isSequential ? seqNum : cache.iconId || 'box'}`;
+    const desiredZ = isTarget ? 900 : isCompleted ? 100 : 300;
+
+    const buildMarkerIcon = () => {
+      if (isCompleted) {
+        return L.divIcon({
+          className: 'custom-l-icon-completed',
+          html: `<div class="pin-bubble pin-completed"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="3" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg></div>`,
+          iconSize: [34, 34],
+          iconAnchor: [17, 17]
+        });
+      }
+      if (state.settings.isSequential) {
+        const size = isTarget ? 50 : 38;
+        const classes = ['pin-bubble', isTarget ? 'pin-target' : 'pin-seq', isFaded ? 'pin-faded' : '']
+          .filter(Boolean)
+          .join(' ');
+        return L.divIcon({
+          className: 'custom-l-icon-sequence',
+          html: `<div class="${classes}">${seqNum}</div>`,
+          iconSize: [size, size],
+          iconAnchor: [size / 2, size / 2]
+        });
+      }
+      return createCustomIcon(cache.iconId, isTarget, isFaded);
+    };
+
+    const existingMarker = mapMarkers[cacheId];
+    if (existingMarker) {
+      if (!map.hasLayer(existingMarker) && activeCacheId !== cacheId) {
+        existingMarker.addTo(map);
+      }
+      const pos = existingMarker.getLatLng();
+      if (Math.abs(pos.lat - cache.lat) > 1e-7 || Math.abs(pos.lng - cache.lng) > 1e-7) {
+        existingMarker.setLatLng([cache.lat, cache.lng]);
+      }
+      if (existingMarker._locusVisualKey !== visualKey) {
+        existingMarker.setIcon(buildMarkerIcon());
+        existingMarker._locusVisualKey = visualKey;
+      }
+      existingMarker.setZIndexOffset(desiredZ);
+      if (existingMarker.dragging) {
+        if (gameActive) existingMarker.dragging.disable();
+        else existingMarker.dragging.enable();
+      }
+      return;
     }
 
-    // Only allow dragging pins outside active races so running/panning never moves caches accidentally!
+    // Create new marker (only allow dragging outside active races)
     const marker = L.marker([cache.lat, cache.lng], {
-      icon: markerIcon,
+      icon: buildMarkerIcon(),
       draggable: !gameActive,
-      zIndexOffset: isTarget ? 900 : isCompleted ? 100 : 300
+      zIndexOffset: desiredZ
     }).addTo(map);
+    marker._locusVisualKey = visualKey;
 
     marker.on('dragend', async (e) => {
+      const liveCache = state.caches.find((c) => c.id === cacheId);
+      if (!liveCache) return;
       const pos = e.target.getLatLng();
-      cache.lat = Number(pos.lat.toFixed(6));
-      cache.lng = Number(pos.lng.toFixed(6));
-      cache.timestamp = Date.now();
-      await saveCache(cache);
+      liveCache.lat = Number(pos.lat.toFixed(6));
+      liveCache.lng = Number(pos.lng.toFixed(6));
+      liveCache.timestamp = Date.now();
+      await saveCache(liveCache);
       renderSequenceRoute();
       updateActiveOverlayLines();
-      if (activeCacheId === cache.id && activeDrawerId === 'designer-drawer') {
-        document.getElementById('cache-lat').value = cache.lat.toFixed(5);
-        document.getElementById('cache-lng').value = cache.lng.toFixed(5);
+      if (activeCacheId === cacheId && activeDrawerId === 'designer-drawer') {
+        document.getElementById('cache-lat').value = liveCache.lat.toFixed(5);
+        document.getElementById('cache-lng').value = liveCache.lng.toFixed(5);
       }
-      showToast(`Moved "${cache.name}"`, 'info', 1600);
+      showToast(`Moved "${liveCache.name}"`, 'info', 1600);
     });
 
     marker.bindPopup(
       () => {
-        const safeName = escapeHtml(cache.name || 'Unnamed Cache');
-        const safeDesc = escapeHtml(cache.desc || '');
-        const pts = cache.points !== undefined ? cache.points : 10;
+        const liveCache = state.caches.find((c) => c.id === cacheId);
+        if (!liveCache) return '';
+        const safeName = escapeHtml(liveCache.name || 'Unnamed Cache');
+        const safeDesc = escapeHtml(liveCache.desc || '');
+        const pts = liveCache.points !== undefined ? liveCache.points : 10;
         const home = getStoredHome();
-        const distMiles = home ? calculateDistanceMiles(home.lat, home.lng, cache.lat, cache.lng) : Infinity;
+        const distMiles = home ? calculateDistanceMiles(home.lat, home.lng, liveCache.lat, liveCache.lng) : Infinity;
         const distFeet = distMiles * 5280;
 
         let actionHtml = '';
-        if (cache.checkedInTime) {
-          actionHtml = `<div class="popup-btn popup-btn-emerald" style="text-align:center; cursor:default;">Secured (+${cache.pointsAwarded || pts} pts)</div>`;
-        } else if (state.settings.game?.isActive && state.settings.game?.activeTargetId === cache.id) {
+        if (liveCache.checkedInTime) {
+          actionHtml = `<div class="popup-btn popup-btn-emerald" style="text-align:center; cursor:default;">Secured (+${liveCache.pointsAwarded || pts} pts)</div>`;
+        } else if (state.settings.game?.isActive && state.settings.game?.activeTargetId === cacheId) {
           if (distFeet <= 150) {
-            actionHtml = `<button type="button" onclick="window.actionCheckIn('${cache.id}')" class="popup-btn popup-btn-emerald">Check In Now</button>`;
+            actionHtml = `<button type="button" onclick="window.actionCheckIn('${cacheId}')" class="popup-btn popup-btn-emerald">Check In Now</button>`;
           } else {
             actionHtml = `
               <button type="button" class="popup-btn popup-btn-muted" disabled>Move within ${formatTriggerRadius(150)} to check in</button>
-              <button type="button" onclick="window.actionOverrideCheckIn('${cache.id}')" class="popup-btn popup-btn-amber">Override Check-In</button>
+              <button type="button" onclick="window.actionOverrideCheckIn('${cacheId}')" class="popup-btn popup-btn-amber">Override Check-In</button>
             `;
           }
         } else if (state.settings.game?.isActive) {
           if (state.settings.isSequential) {
-            actionHtml = `<button type="button" class="popup-btn popup-btn-muted" disabled>Locked (Sequential #${cache.sequenceNum || index + 1})</button>`;
+            actionHtml = `<button type="button" class="popup-btn popup-btn-muted" disabled>Locked (Sequential #${liveCache.sequenceNum || 1})</button>`;
           } else {
-            actionHtml = `<button type="button" onclick="window.actionTarget('${cache.id}')" class="popup-btn popup-btn-primary">Set as Active Target</button>`;
+            actionHtml = `<button type="button" onclick="window.actionTarget('${cacheId}')" class="popup-btn popup-btn-primary">Set as Active Target</button>`;
           }
         } else {
-          actionHtml = `<button type="button" onclick="window.actionEdit('${cache.id}')" class="popup-btn popup-btn-primary">Edit Cache</button>`;
+          actionHtml = `<button type="button" onclick="window.actionEdit('${cacheId}')" class="popup-btn popup-btn-primary">Edit Cache</button>`;
         }
 
         const secondaryEdit = state.settings.game?.isActive
-          ? `<button type="button" onclick="window.actionEdit('${cache.id}')" class="popup-btn popup-btn-ghost">Edit Details</button>`
+          ? `<button type="button" onclick="window.actionEdit('${cacheId}')" class="popup-btn popup-btn-ghost">Edit Details</button>`
           : '';
 
         return `
           <div class="popup-card">
             <div class="popup-head">
-              <h3 class="popup-title">${state.settings.isSequential ? `#${cache.sequenceNum || index + 1} ` : ''}${safeName}</h3>
+              <h3 class="popup-title">${state.settings.isSequential ? `#${liveCache.sequenceNum || 1} ` : ''}${safeName}</h3>
               <span class="popup-pts">${pts} pts</span>
             </div>
             ${Number.isFinite(distMiles) ? `<div class="popup-dist">Distance: ${formatDistance(distMiles)}</div>` : ''}
@@ -1607,13 +1557,14 @@ function renderAllSavedPins() {
 
     // Right-click / long-press quick target lock in Free Roam
     marker.on('contextmenu', () => {
-      if (state.settings.game?.isActive && !state.settings.isSequential && !cache.checkedInTime) {
-        window.actionTarget(cache.id);
+      const liveCache = state.caches.find((c) => c.id === cacheId);
+      if (state.settings.game?.isActive && !state.settings.isSequential && liveCache && !liveCache.checkedInTime) {
+        window.actionTarget(cacheId);
         if (navigator.vibrate) navigator.vibrate(40);
       }
     });
 
-    mapMarkers[cache.id] = marker;
+    mapMarkers[cacheId] = marker;
   });
 
   renderSequenceRoute();
@@ -1777,6 +1728,9 @@ function renderRoster() {
   if (subtitle) subtitle.textContent = `${secured} of ${total} secured · ${earnedScore} / ${possible} pts`;
   if (progressFill) progressFill.style.width = total > 0 ? `${Math.round((secured / total) * 100)}%` : '0%';
 
+  const filterRow = document.getElementById('roster-filter-row');
+  if (filterRow) filterRow.hidden = total === 0;
+
   if (total === 0) {
     container.innerHTML = `
       <div class="empty-state">
@@ -1801,14 +1755,38 @@ function renderRoster() {
   }
 
   const home = getStoredHome();
-  const sorted = [...state.caches].sort((a, b) => {
-    if (rosterSortMode === 'distance' && home) {
-      const da = calculateDistanceMiles(home.lat, home.lng, a.lat, a.lng);
-      const db = calculateDistanceMiles(home.lat, home.lng, b.lat, b.lng);
-      return da - db;
-    }
-    return (a.sequenceNum || 0) - (b.sequenceNum || 0) || (a.timestamp || 0) - (b.timestamp || 0);
+  const sorted = filterAndSortCaches(state.caches, {
+    query: rosterSearchQuery,
+    status: rosterStatusFilter,
+    sortMode: rosterSortMode,
+    home
   });
+
+  if (sorted.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <h3>No Matching Caches</h3>
+        <p>Try clearing your search or switching the status filter.</p>
+        <div class="empty-state-actions">
+          <button type="button" id="btn-reset-roster-filter" class="btn-secondary">Reset Filter</button>
+        </div>
+      </div>
+    `;
+    const resetBtn = document.getElementById('btn-reset-roster-filter');
+    if (resetBtn) {
+      resetBtn.onclick = () => {
+        rosterSearchQuery = '';
+        rosterStatusFilter = 'all';
+        const searchEl = document.getElementById('roster-search-input');
+        if (searchEl) searchEl.value = '';
+        document.querySelectorAll('[data-roster-status]').forEach((b) =>
+          b.classList.toggle('active', b.dataset.rosterStatus === 'all')
+        );
+        renderRoster();
+      };
+    }
+    return;
+  }
 
   const gameActive = !!state.settings.game?.isActive;
   const activeTargetId = state.settings.game?.activeTargetId;
@@ -2731,6 +2709,19 @@ document.addEventListener('DOMContentLoaded', async () => {
       document.querySelectorAll('[data-roster-sort]').forEach((b) => b.classList.toggle('active', b === btn));
       renderRoster();
     });
+  });
+
+  document.querySelectorAll('[data-roster-status]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      rosterStatusFilter = btn.dataset.rosterStatus || 'all';
+      document.querySelectorAll('[data-roster-status]').forEach((b) => b.classList.toggle('active', b === btn));
+      renderRoster();
+    });
+  });
+
+  document.getElementById('roster-search-input')?.addEventListener('input', (e) => {
+    rosterSearchQuery = e.target.value || '';
+    renderRoster();
   });
 
   document.getElementById('btn-roster-add')?.addEventListener('click', () => openAddCacheDrawer());

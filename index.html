@@ -344,6 +344,23 @@
             </div>
             <button type="button" class="chip-btn" id="btn-roster-add">+ Add Cache</button>
           </div>
+          <div class="roster-filter-row" id="roster-filter-row">
+            <div class="roster-search-wrap">
+              <input
+                type="search"
+                id="roster-search-input"
+                class="roster-search-input"
+                placeholder="Search caches or clues…"
+                aria-label="Search caches by name or clue"
+                autocomplete="off"
+              />
+            </div>
+            <div class="segmented-control roster-status-filter" role="group" aria-label="Filter by status">
+              <button type="button" class="seg-btn active" data-roster-status="all">All</button>
+              <button type="button" class="seg-btn" data-roster-status="remaining">Left</button>
+              <button type="button" class="seg-btn" data-roster-status="secured">Done</button>
+            </div>
+          </div>
         </div>
 
         <div id="scoreboard-content" class="roster-list">

@@ -1353,6 +1353,42 @@ body.designer-open #pre-game-dock {
   gap: 8px;
 }
 
+.roster-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.roster-search-wrap {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.roster-search-input {
+  width: 100%;
+  height: 36px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+}
+
+.roster-search-input:focus {
+  outline: none;
+  border-color: var(--brand-cobalt);
+  box-shadow: var(--focus-ring);
+}
+
+.roster-status-filter .seg-btn {
+  padding: 5px 9px;
+  font-size: 0.76rem;
+}
+
 .segmented-control {
   display: inline-flex;
   background: var(--surface-subtle);

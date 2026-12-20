@@ -110,6 +110,31 @@ export function evaluatePersonalBest(existingPb, runStats) {
   return { isNewBest: false, record: existingPb };
 }
 
+export function filterAndSortCaches(
+  caches,
+  { query = '', status = 'all', sortMode = 'sequence', home = null } = {}
+) {
+  const q = String(query || '').trim().toLowerCase();
+  const filtered = (Array.isArray(caches) ? caches : []).filter((c) => {
+    if (status === 'remaining' && c.checkedInTime) return false;
+    if (status === 'secured' && !c.checkedInTime) return false;
+    if (q) {
+      const hay = `${c.name || ''} ${c.desc || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  return filtered.sort((a, b) => {
+    if (sortMode === 'distance' && home && Number.isFinite(home.lat) && Number.isFinite(home.lng)) {
+      const da = calculateDistanceMiles(home.lat, home.lng, a.lat, a.lng);
+      const db = calculateDistanceMiles(home.lat, home.lng, b.lat, b.lng);
+      return da - db;
+    }
+    return (a.sequenceNum || 0) - (b.sequenceNum || 0) || (a.timestamp || 0) - (b.timestamp || 0);
+  });
+}
+
 export function parseAndValidateGcache(jsonText, crc32Fn) {
   let data;
   try {
