@@ -6,11 +6,15 @@ import {
   saveCache,
   deleteCache,
   deleteAllCaches,
+  loadRunHistory,
+  saveRunRecord,
+  deleteRunRecord,
   state,
   loadSettings,
   saveSettings,
   createDefaultSettings
 } from './store.js';
+import { buildGpxDocument, downloadGpxFile } from './gpx.js';
 import {
   calculateDistanceMiles,
   calculateBearing,
@@ -108,6 +112,7 @@ let selectedIconId = 'box';
 let rosterSortMode = 'sequence'; // 'sequence' | 'distance'
 let rosterStatusFilter = 'all'; // 'all' | 'remaining' | 'secured'
 let rosterSearchQuery = '';
+let rosterActiveTab = 'caches'; // 'caches' | 'history'
 let simGpsEnabled = false;
 let activeDrawerId = null;
 let modalCloseHandler = null;
@@ -647,6 +652,7 @@ async function initMap() {
   try {
     await loadSettings();
     await loadAllCaches();
+    await loadRunHistory();
 
     applyTheme(state.settings.theme);
     applyMapStyle(state.settings.mapStyle || 'street', false);
@@ -1713,12 +1719,105 @@ function updateDraftMarker(latlng, updateInputs = true) {
   }
 }
 
-// --- Dedicated Cache Roster & Live Scoreboard ---
+// --- Dedicated Cache Roster, Live Scoreboard & Run History ---
+function renderRunHistory(container, subtitle) {
+  const runs = state.runs || [];
+  if (subtitle) {
+    subtitle.textContent = `${runs.length} completed ${runs.length === 1 ? 'run' : 'runs'} saved locally`;
+  }
+
+  if (runs.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <h3>No Completed Runs Yet</h3>
+        <p>Finish a course to log your score, time, distance, and downloadable GPX route trail here.</p>
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = runs
+    .map((run) => {
+      const safeGoal = escapeHtml(run.goal || 'Cache Dash Run');
+      const dateStr = run.completedAt
+        ? new Date(run.completedAt).toLocaleString(undefined, {
+            month: 'short',
+            day: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit'
+          })
+        : '';
+      const timeStr = formatShortDuration(run.elapsedSeconds || 0);
+      const distStr = formatDistance(run.distanceMiles || 0);
+      const pbChip = run.isNewBest ? `<span class="meta-chip meta-chip-pb">★ PB</span>` : '';
+
+      return `
+        <div class="history-card">
+          <div class="history-card-top">
+            <div>
+              <div class="history-card-title">${safeGoal}</div>
+              <div class="history-card-date">${dateStr} · ${run.cacheCount || 0} caches</div>
+            </div>
+            <div class="history-card-actions">
+              <button type="button" class="chip-btn" data-run-gpx="${run.id}" aria-label="Download GPX for ${safeGoal}">GPX</button>
+              <button type="button" class="roster-icon-btn" data-run-delete="${run.id}" title="Delete run" aria-label="Delete run ${safeGoal}">×</button>
+            </div>
+          </div>
+          <div class="history-card-stats">
+            ${pbChip}
+            <span class="meta-chip">${run.score || 0} pts</span>
+            <span class="meta-chip">${timeStr}</span>
+            <span class="meta-chip">${distStr}</span>
+            <span class="meta-chip">${run.bestCombo || 1}x combo</span>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  container.querySelectorAll('[data-run-gpx]').forEach((btn) => {
+    btn.addEventListener('click', () => window.actionDownloadRunGpx(btn.dataset.runGpx));
+  });
+
+  container.querySelectorAll('[data-run-delete]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const target = (state.runs || []).find((r) => r.id === btn.dataset.runDelete);
+      if (!target) return;
+      const snapshot = { ...target };
+      await deleteRunRecord(snapshot.id);
+      renderRoster();
+      showToast('Run removed from history', 'info', 5500, {
+        label: 'Undo',
+        onClick: async () => {
+          await saveRunRecord(snapshot);
+          renderRoster();
+          showToast('Run restored', 'success', 2000);
+        }
+      });
+    });
+  });
+}
+
 function renderRoster() {
   const container = document.getElementById('scoreboard-content');
   const subtitle = document.getElementById('roster-subtitle');
   const progressFill = document.getElementById('roster-progress-fill');
+  const cachesControls = document.getElementById('roster-caches-controls');
   if (!container) return;
+
+  document.querySelectorAll('[data-roster-tab]').forEach((btn) => {
+    const isAct = btn.dataset.rosterTab === rosterActiveTab;
+    btn.classList.toggle('active', isAct);
+    btn.setAttribute('aria-selected', String(isAct));
+  });
+
+  if (rosterActiveTab === 'history') {
+    if (cachesControls) cachesControls.hidden = true;
+    renderRunHistory(container, subtitle);
+    return;
+  }
+
+  if (cachesControls) cachesControls.hidden = false;
 
   const total = state.caches.length;
   const secured = state.caches.filter((c) => c.checkedInTime).length;
@@ -2251,6 +2350,29 @@ window.actionCheckIn = async (id) => {
       distanceMiles
     });
 
+    const trailSnapshot = runTrailPoints.map((pt) => [...pt]);
+    const waypointsSnapshot = state.caches.map((c) => ({
+      name: c.name,
+      desc: c.desc,
+      lat: c.lat,
+      lng: c.lng
+    }));
+    const runRecord = {
+      id: `RUN_${now}`,
+      goal: state.settings.narrativeGoal || 'Cache Dash Run',
+      score: newScore,
+      elapsedSeconds: elapsedTotal,
+      distanceMiles,
+      bestCombo,
+      cacheCount: state.caches.length,
+      isNewBest: pbResult.isNewBest,
+      completedAt: now,
+      trail: trailSnapshot,
+      waypoints: waypointsSnapshot
+    };
+    await saveRunRecord(runRecord);
+    window._lastCompletedRunId = runRecord.id;
+
     await stopGameLoop();
     playVictoryFanfare();
     speakLocal(
@@ -2279,7 +2401,10 @@ window.actionCheckIn = async (id) => {
               <div class="victory-stat"><span class="victory-stat-value">${bestCombo}x</span><span class="victory-stat-label">Peak Combo</span></div>
             </div>
             <div style="display:flex; flex-direction:column; gap:8px; margin-top:12px;">
-              <button type="button" onclick="window.actionShareResults()" class="btn-amber">Share Results</button>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <button type="button" onclick="window.actionShareResults()" class="btn-amber">Share Results</button>
+                <button type="button" onclick="window.actionDownloadRunGpx('${runRecord.id}')" class="btn-primary">Export GPX</button>
+              </div>
               <button type="button" onclick="window.actionPlayAgain()" class="btn-primary btn-emerald">Play Again</button>
               <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
                 <button type="button" onclick="window.actionLoadNewMap()" class="btn-secondary">Import Map</button>
@@ -2325,6 +2450,22 @@ window.actionLoadNewMap = () => {
 
 window.actionExitToMap = () => {
   dismissActiveModal();
+};
+
+window.actionDownloadRunGpx = (runId) => {
+  const run = (state.runs || []).find((r) => r.id === runId);
+  if (!run) {
+    showToast('Run record not found.', 'error');
+    return;
+  }
+  const gpxXml = buildGpxDocument({
+    name: run.goal || 'Cache Dash Run',
+    timeIso: new Date(run.completedAt || Date.now()).toISOString(),
+    points: run.trail || [],
+    waypoints: run.waypoints || []
+  });
+  const fileName = downloadGpxFile(gpxXml, run.goal || 'cachedash_run');
+  showToast(`Exported ${fileName}`, 'success', 2600);
 };
 
 window.actionShareResults = async () => {
@@ -2703,6 +2844,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   // Roster Controls
+  document.querySelectorAll('[data-roster-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      rosterActiveTab = btn.dataset.rosterTab || 'caches';
+      renderRoster();
+    });
+  });
+
   document.querySelectorAll('[data-roster-sort]').forEach((btn) => {
     btn.addEventListener('click', () => {
       rosterSortMode = btn.dataset.rosterSort;

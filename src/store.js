@@ -57,13 +57,15 @@ export function mergeSettings(base, incoming) {
 export const state = {
   version: '1.0',
   caches: [],
+  runs: [],
   settings: createDefaultSettings()
 };
 
 const DB_NAME = 'LocusDB';
 const STORE_NAME = 'caches';
 const SETTINGS_STORE = 'settings';
-const DB_VERSION = 2;
+const RUNS_STORE = 'runs';
+const DB_VERSION = 3;
 
 let dbPromise = null;
 
@@ -124,6 +126,9 @@ function getDB() {
       }
       if (!db.objectStoreNames.contains(SETTINGS_STORE)) {
         db.createObjectStore(SETTINGS_STORE, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(RUNS_STORE)) {
+        db.createObjectStore(RUNS_STORE, { keyPath: 'id' });
       }
     };
 
@@ -228,6 +233,52 @@ export async function deleteAllCaches() {
     const request = store.clear();
 
     request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+  });
+}
+
+// --- Run History Persistence ---
+export async function loadRunHistory() {
+  const db = await getDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(RUNS_STORE, 'readonly');
+    const store = tx.objectStore(RUNS_STORE);
+    const request = store.getAll();
+
+    request.onsuccess = () => {
+      const list = (request.result || []).sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
+      state.runs = list;
+      resolve(state.runs);
+    };
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export async function saveRunRecord(runObj) {
+  const db = await getDB();
+  const idx = state.runs.findIndex((r) => r.id === runObj.id);
+  if (idx >= 0) state.runs[idx] = runObj;
+  else state.runs.unshift(runObj);
+  state.runs.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
+
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(RUNS_STORE, 'readwrite');
+    const store = tx.objectStore(RUNS_STORE);
+    const request = store.put(runObj);
+    request.onsuccess = () => resolve(runObj);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export async function deleteRunRecord(id) {
+  const db = await getDB();
+  state.runs = state.runs.filter((r) => r.id !== id);
+
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(RUNS_STORE, 'readwrite');
+    const store = tx.objectStore(RUNS_STORE);
+    const request = store.delete(id);
+    request.onsuccess = () => resolve(id);
     request.onerror = () => reject(request.error);
   });
 }

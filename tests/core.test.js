@@ -14,6 +14,7 @@ import {
   filterAndSortCaches
 } from '../src/geo.js';
 import { computeSonarParams, getMasterVolume } from '../src/audio.js';
+import { buildGpxDocument } from '../src/gpx.js';
 import { crc32, mergeSettings, createDefaultSettings, generateExportData, state } from '../src/store.js';
 import { generateRandomCaches } from '../src/random_caches.js';
 
@@ -232,4 +233,29 @@ test('computeSonarParams and getMasterVolume clamp audio bounds safely', () => {
   const close = computeSonarParams(75, 75);
   assert.ok(close.freq > far.freq, 'Closer target should produce higher sonar pitch');
   assert.ok(close.nextDelayMs < far.nextDelayMs, 'Closer target should produce faster sonar ping');
+});
+
+test('buildGpxDocument generates valid escaped GPX 1.1 with waypoints and trackpoints', () => {
+  const gpx = buildGpxDocument({
+    name: 'Trail & Creek <Sprint>',
+    timeIso: '2026-12-20T12:00:00.000Z',
+    points: [
+      [39.09, -96.71],
+      [39.091, -96.712]
+    ],
+    waypoints: [{ name: 'Oak & "Pine"', desc: 'Under <bench>', lat: 39.091, lng: -96.712 }]
+  });
+
+  assert.ok(gpx.startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
+  assert.ok(gpx.includes('version="1.1" creator="Cache Dash"'));
+  assert.ok(gpx.includes('<name>Trail &amp; Creek &lt;Sprint&gt;</name>'));
+  assert.ok(gpx.includes('<wpt lat="39.091000" lon="-96.712000">'));
+  assert.ok(gpx.includes('<name>Oak &amp; &quot;Pine&quot;</name>'));
+  assert.ok(gpx.includes('<trkpt lat="39.090000" lon="-96.710000"></trkpt>'));
+  assert.ok(gpx.includes('<trkpt lat="39.091000" lon="-96.712000"></trkpt>'));
+
+  // Empty points produces valid GPX without empty <trk>
+  const emptyGpx = buildGpxDocument({ name: 'Empty', points: [], waypoints: [] });
+  assert.ok(emptyGpx.includes('<gpx'));
+  assert.ok(!emptyGpx.includes('<trk>'));
 });

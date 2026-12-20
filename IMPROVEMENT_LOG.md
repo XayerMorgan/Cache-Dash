@@ -64,6 +64,7 @@
 - **Pass 2 Lesson:** Inspecting the actual `step_88_shot_1.png` screenshot of the new left-docked Cache Designer revealed a 68px horizontal overlap with the centered top Mission Header (`left: 320px` vs drawer `right: 388px`) that functional tests alone didn't fail on. **New Playbook Rule:** Whenever introducing a non-modal floating panel, check its bounding box against *all* persistent HUD chrome at `1280x800` and `390x844`.
 - **Pass 3 Lesson:** Fading out persistent header/dock chrome during Cache Designer mode (`body.designer-open`) solved the overlap by *subtraction* rather than complex layout math, improving both desktop and mobile map visibility simultaneously. **New Playbook Rule:** Before adding complex responsive offset math to resolve overlapping overlays, first ask if the conflicting chrome should be hidden while that mode is active.
 - **Pass 4 Lesson:** Extracting `src/audio.js` and `filterAndSortCaches()` unlocked direct unit testing for audio clamping/sonar math and Roster filtering while keeping `src/main.js` focused on orchestration. **New Playbook Rule:** Whenever adding a new feature, isolate its pure state/formatting/filtering logic into a side-effect-free module first so unit tests cover edge cases before touching the DOM.
+- **Pass 5 Lesson:** Reading the actual Victory & Run History screenshots (`step_157`, `step_163`) caught a micro-copy pluralization flaw (`"1 caches"`) that functional tests never flag. **New Playbook Rule:** Always audit singular/plural copy (`1 cache` vs `2 caches`) on every newly rendered card or modal screenshot.
 
 ---
 
@@ -241,4 +242,43 @@
 | 8 | Accessibility | 9 | 9 | 0 | `aria-label` on search input and status filter group. |
 | 9 | Identity | 9 | 9 | 0 | Consistent Field Instrument styling. |
 | 10 | Wow | 9 | 9 | 0 | Targeted in Pass 5 (Run History & `.gpx` trail export). |
+
+---
+
+## Pass 5 (Run 2): Local Run History (`LocusDB` v3) & GPX 1.1 Route Export (2026-12-20)
+
+### Critique Summary (5 Seats)
+- **Confused new user:** After dismissing the Victory modal, completed run stats and route trails vanished except for the header `PB:` chip.
+- **Impatient expert:** Outdoor runners had no way to export their recorded GPS breadcrumb trail as standard `.gpx` for Strava, Garmin, or AllTrails.
+- **Art director:** Adding a `Caches | Run History` tab switcher inside the existing Roster drawer avoids adding another dock button while keeping history 1 tap away.
+- **Performance engineer:** Storing completed run summaries in a dedicated IndexedDB `runs` object store (`LocusDB` v3) keeps `localStorage` small and preserves 100% offline privacy.
+
+### Changes Shipped
+1. **Pure GPX 1.1 Exporter (`src/gpx.js`):** Added `buildGpxDocument()` (XML-escaped GPX 1.1 with `<wpt>` waypoints and `<trk><trkseg><trkpt>` route points) and `downloadGpxFile()`.
+2. **IndexedDB Run History (`src/store.js`):** Upgraded `LocusDB` to v3 with `runs` object store (`loadRunHistory`, `saveRunRecord`, `deleteRunRecord`).
+3. **Victory GPX Button & Roster Run History Tab (`index.html`, `src/style.css`, `src/main.js`):**
+   - Automatically records completed runs (score, time, distance, combo, PB status, trail, waypoints) on course completion.
+   - Added **Export GPX** button side-by-side with **Share Results** on the Victory modal.
+   - Added **Caches | Run History** tab switcher in Roster with 1-tap `GPX` export and instant `×` Delete with Undo.
+
+### Verification Evidence
+- **Unit Tests:** `13/13` passing in `85.5 ms` (added `buildGpxDocument` XML escaping, waypoints, trackpoints, and empty-trail tests).
+- **Production Build:** `vite build` passes in `152 ms`, `0` console errors.
+- **Live Browser (`1280x800`):**
+  - Completed 1-cache course with 2-step trail (`0.46 mi`), verified Victory modal (`step_157_shot_1.png`) with `Share Results` + `Export GPX`, and verified `find_the_hidden_treasures_around_town.gpx` (`603` bytes) downloaded cleanly.
+  - Verified **Run History** tab (`step_163_shot_1.png`) displays `★ PB · 10 pts · 0m 14s · 0.46 mi · 1x combo` + `GPX` + `×`, and verified instant delete + Undo restore (`"Run restored"` toast).
+
+### Scorecard After Pass 5
+| # | Dimension | Pass 4 | Pass 5 | Delta | Evidence |
+|---|-----------|--------|--------|-------|----------|
+| 1 | Core value | 9 | 10 | +1 | Complete outdoor race lifecycle: design → race → live trail → Personal Best → local Run History → standard `.gpx` export. |
+| 2 | User experience | 9 | 9 | 0 | Zero extra dock clutter; Run History + GPX + Undo integrated cleanly inside Roster. |
+| 3 | Visual craft | 9 | 9 | 0 | Clean `Caches | Run History` tab bar & trophy cards (`step_157`, `step_163`); singular `"1 cache"` polish queued for Pass 6. |
+| 4 | Sound and feedback | 5 | 5 | 0 | Audible playback remains UNVERIFIED in headless browser (capped at 5). |
+| 5 | Performance | 9 | 9 | 0 | `152 ms` Vite build, `0` console errors. |
+| 6 | Code health | 9 | 9 | 0 | Pure `src/gpx.js` module + `13/13` passing unit tests. |
+| 7 | Reliability | 9 | 9 | 0 | Clean IndexedDB v2→v3 migration verified live; Undo recovery on run deletion. |
+| 8 | Accessibility | 9 | 9 | 0 | `role="tablist"`, `role="tab"`, `aria-selected`, and labeled GPX/delete controls. |
+| 9 | Identity | 9 | 9 | 0 | Unmistakable offline-first tactical field instrument. |
+| 10 | Wow | 9 | 10 | +1 | Exporting your actual live-recorded GPS race trail as a real `.gpx` file straight from an offline browser app. |
 

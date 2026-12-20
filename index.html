@@ -333,7 +333,12 @@
         </button>
       </div>
       <div class="drawer-content">
-        <div class="roster-progress-wrap">
+        <div class="roster-tab-bar" role="tablist" aria-label="Roster views">
+          <button type="button" class="roster-tab-btn active" role="tab" aria-selected="true" data-roster-tab="caches">Caches</button>
+          <button type="button" class="roster-tab-btn" role="tab" aria-selected="false" data-roster-tab="history">Run History</button>
+        </div>
+
+        <div class="roster-progress-wrap" id="roster-caches-controls">
           <div class="roster-progress-track">
             <div id="roster-progress-fill" class="roster-progress-fill"></div>
           </div>
