@@ -74,6 +74,8 @@ let historyPreviewLayer = null;
 let gameTimerInterval = null;
 let wakeLock = null;
 let autoConfirmActive = false;
+let isStartingRace = false;
+let isSavingCache = false;
 let lastAlertTime = 0;
 let selectedIconId = 'box';
 let rosterSortMode = 'sequence'; // 'sequence' | 'distance'
@@ -759,10 +761,13 @@ function setGameplayChrome(active) {
 }
 
 async function startGameLoop(isResume = false) {
+  if (isStartingRace) return;
   if (state.caches.length === 0) {
     showToast('Add or scatter at least one cache before starting a race.', 'warning');
     return;
   }
+  isStartingRace = true;
+  try {
 
   requestWakeLock();
   closeAllDrawers(false);
@@ -893,6 +898,9 @@ async function startGameLoop(isResume = false) {
   if (!isResume) {
     showToast('Race started! Follow the golden beacon.', 'success', 2600);
     speakLocal(`Race started. ${state.settings.narrativeGoal || ''}`);
+  }
+  } finally {
+    isStartingRace = false;
   }
 }
 
@@ -2643,6 +2651,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('cache-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (isSavingCache) return;
     clearFormErrors();
 
     const name = document.getElementById('cache-name').value.trim();
@@ -2692,11 +2701,16 @@ document.addEventListener('DOMContentLoaded', async () => {
       timestamp: existing?.timestamp || Date.now()
     };
 
-    await saveCache(payload);
-    const wasEdit = !!activeCacheId;
-    closeAllDrawers(true);
-    renderAllSavedPins();
-    showToast(wasEdit ? `Updated "${name}"` : `Added "${name}"`, 'success');
+    isSavingCache = true;
+    try {
+      await saveCache(payload);
+      const wasEdit = !!activeCacheId;
+      closeAllDrawers(true);
+      renderAllSavedPins();
+      showToast(wasEdit ? `Updated "${name}"` : `Added "${name}"`, 'success');
+    } finally {
+      isSavingCache = false;
+    }
   });
 
   document.getElementById('btn-delete-cache')?.addEventListener('click', async () => {

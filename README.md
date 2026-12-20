@@ -4,14 +4,16 @@ Cache Dash is a privacy-first, offline geocaching and outdoor racing app. The Ca
 
 ## Features
 
-- Drop custom caches or scatter a random course around your GPS fix or the current map view
-- Tactical HUD with compass bearing, distance, and a dashed target line
-- Hands-free check-in inside the trigger radius, plus score combos
-- Optional sequential routes, day/night theme, and imperial or metric units
-- Street, satellite, and topographic maps
-- Adversary mode (Stalker, Hunter, Slayer) and warm/cold sonar with optional local text-to-speech
+- Non-blocking interactive map designer with drag-to-place pins, instant Delete + Undo, or one-tap Quick Scatter courses
+- Tactical HUD with interactive compass dial (iOS compass calibration + 1-tap target framing), distance, dashed target line, and live GPS breadcrumb trail
+- Hands-free check-in inside the trigger radius, animated capture shockwaves, score combos (2x / 3x), and per-course Personal Bests
+- Local Run History in IndexedDB with 1-tap map trail preview and standard **GPX 1.1** route export
+- Live Roster search and status filtering (`All / Left / Done`), optional sequential routes, Daylight/Night themes, and imperial or metric units
+- Street, satellite, and topographic maps (100% offline-bundled Leaflet CSS & SVG pins)
+- Adversary mode (Stalker, Hunter, Slayer), master volume control, and warm/cold proximity sonar with optional local text-to-speech
 - Indoor test mode: click the map to walk a course without GPS
-- Export and import checksummed `.gcache` files (plain JSON)
+- Import and export checksummed `.gcache` files (plain JSON) or import standard `.gpx` waypoint/track files via picker or drag-and-drop
+- Desktop keyboard shortcuts (`A` Add, `R` Roster, `F` Fit All, `M` Map Style, `N` Next Target, `?` Field Guide, `Esc` Close)
 
 ## Tech stack
 
@@ -26,6 +28,7 @@ Requires Node.js and npm.
 
 ```bash
 npm ci
+npm test          # run unit & torture tests (node --test)
 npm run dev       # local dev server
 npm run build     # production build
 npm run preview   # serve the production build

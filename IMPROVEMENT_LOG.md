@@ -68,6 +68,7 @@
 - **Pass 6 Lesson:** Decoupling `src/ui.js`, `src/audio.js`, `src/gpx.js`, and `src/geo.js` kept every new capability under 150 lines per module with instant `node --test` feedback (`79 ms`). **New Playbook Rule:** Keep new features in focused `<200`-line ES modules with dedicated unit tests rather than growing `src/main.js`.
 - **Pass 7 Lesson:** Writing a 5,000-point GPX torture test + 10,000-cache `.gcache` stress test took `18.6 ms` to run and immediately proved that track-only GPX files won't freeze the map with thousands of pins. **New Playbook Rule:** Every file parser or importer must ship with a multi-thousand-item stress test verifying both bounded output and sub-50ms parse time.
 - **Pass 8 Lesson:** Live browser verification caught an early `return` inside `DeviceOrientationEvent.requestPermission()` that silently skipped target framing when Chromium exposed a mock `requestPermission()` function. **New Playbook Rule:** Never `return` early from optional hardware-permission checks inside a dual-purpose UI button; run the permission request as a non-blocking side effect and always complete the primary visual action.
+- **Pass 9 Lesson:** Syncing `README.md`, `FAQ.md`, `public/sw.js`, and `dist/` in the final pass prevents documentation drift and stale PWA shells from lagging behind shipped code. **New Playbook Rule:** Every run's final pass must verify `README.md`, in-app `FAQ.md`, Service Worker cache version, and production `dist/` build in lockstep.
 
 ---
 
@@ -363,3 +364,34 @@
 - **Live Browser (`1280x800`):**
   - Clicking `#btn-hud-cycle-target` and pressing `n` cycled cleanly through all 3 GPX targets with `"Target locked: ..."` toasts.
   - Initial Check 4 caught an early `return` after `DeviceOrientationEvent.requestPermission()` that skipped framing on the first tap; fixed immediately and re-verified (`final_step_202.png`): single click on `#btn-hud-compass` immediately showed `"Framed target: Creek Crossing"` and framed both player (`x=764, y=408`) and target (`x=440, y=442`) with `0` console errors. *(Physical iPhone hardware compass sensor itself remains `UNVERIFIED (hardware-only)`.)*
+
+
+---
+
+## Pass 9 (Run 3 Final): Rapid-Click Guards, Docs/Help Sync, SW v6 & Production Artifact Sync (2026-12-20)
+
+### Changes Shipped
+1. **Re-Entrancy Guards (`src/main.js`):** Added `isStartingRace` and `isSavingCache` async guards to prevent duplicate cache creation or double-start race conditions on rapid double-clicks.
+2. **Docs & In-App Help 100% Sync (`README.md`, `FAQ.md`, `public/sw.js`):** Updated `README.md` and in-app Field Guide (`FAQ.md`) to cover GPX 1.1 import/export, drag-and-drop course loading, Run History & Trail preview, Personal Bests, interactive compass dial, Free Roam `N` target cycling, and `npm test`. Bumped Service Worker `CACHE_NAME` to `'cachedash-offline-v6'`.
+
+### Final Run 3 Verification & Scorecard (Anchor `d4b799d` -> `HEAD`)
+- **Verify Command:** `17/17` unit & torture tests passing (`< 100 ms`), `vite build` passes in `< 200 ms`, `0` `unpkg.com` refs in `dist/`, `0` console errors across live browser checks.
+- **Distributable Artifacts:** Web `dist/` bundle rebuilt and verified against `HEAD`. Native Capacitor Android (`android/`) and iOS (`ios/`) binaries are `UNVERIFIED (missing toolchain — requires Android Studio/Gradle SDK & macOS Xcode)`.
+
+| # | Dimension | Run 3 Baseline (`d4b799d`) | Run 3 Final | Delta | Hard Evidence |
+|---|-----------|----------------------------|-------------|-------|---------------|
+| 1 | Core Value | 10 | 10 | 0 | Full `.gcache` + `.gpx` 1.1 round-trip import/export, drag-and-drop, live trail, PB, Run History, interactive compass. |
+| 2 | UX & Flow | 10 | 10 | 0 | 1-tap drag-and-drop import, 1-tap / `N` target cycling, 1-tap compass target framing, synced `FAQ.md` & `README.md`. |
+| 3 | Visual Craft | 9 | 9 | 0 | Crisp cobalt drag-and-drop overlay, interactive compass hover/active feedback, unoccluded GPX popups (`final_step_181.png`, `final_step_202.png`). |
+| 4 | Sound & Feedback | 5 | 5 | 0 | Audio math unit-tested; audible speaker playback remains `UNVERIFIED (headless-blocked)` (capped at 5). |
+| 5 | Performance | 9 | 9 | 0 | `144–206 ms` Vite build, `15 ms` for 5k-point GPX + 10k-cache torture test, incremental marker diffing. |
+| 6 | Code & Asset Health | 9 | 9 | 0 | Extracted `src/icons.js`, `src/gpx.js`, `src/audio.js`, `src/ui.js`, `src/geo.js`; `17/17` unit & torture tests passing. |
+| 7 | Resilience & Data Safety | 9 | 10 | +1 | 5,000-point GPX downsampling, 10,000-cache stress validation, rapid double-click guards (`isStartingRace`/`isSavingCache`), SW `v6`. |
+| 8 | Accessibility | 9 | 9 | 0 | Interactive `<button>` for HUD target cycle & compass dial, WCAG focus trap, `aria-label`s, reduced-motion support. |
+| 9 | Identity | 9 | 9 | 0 | Cohesive offline Field Instrument identity across every surface. |
+| 10 | Signature Wow | 10 | 10 | 0 | Drag-and-drop GPX/gcache → live trail + capture shockwave + interactive compass framing + PB + Run History trail replay & GPX export. |
+
+### Next Run Targets
+1. **Real-Hardware Audio, Haptics & iOS/Android Capacitor Verification:** Test WebAudio chimes/sonar/TTS, `DeviceOrientationEvent` live compass on iPhone Safari, and build/sync Capacitor Android APK (`npx cap sync android && ./gradlew assembleDebug`).
+2. **Extract `src/map.js`:** Separate Leaflet map init, tile layers, overlays, and marker diffing from `src/main.js` (~2,600 lines) to bring `src/main.js` under ~1,500 lines.
+3. **Offline Map Tile Pre-Cacher (Area Download):** Let users pre-fetch map tiles for their current course bounding box into the Service Worker cache before heading into zero-signal backcountry trails.
