@@ -67,6 +67,7 @@
 - **Pass 5 Lesson:** Reading the actual Victory & Run History screenshots (`step_157`, `step_163`) caught a micro-copy pluralization flaw (`"1 caches"`) that functional tests never flag. **New Playbook Rule:** Always audit singular/plural copy (`1 cache` vs `2 caches`) on every newly rendered card or modal screenshot.
 - **Pass 6 Lesson:** Decoupling `src/ui.js`, `src/audio.js`, `src/gpx.js`, and `src/geo.js` kept every new capability under 150 lines per module with instant `node --test` feedback (`79 ms`). **New Playbook Rule:** Keep new features in focused `<200`-line ES modules with dedicated unit tests rather than growing `src/main.js`.
 - **Pass 7 Lesson:** Writing a 5,000-point GPX torture test + 10,000-cache `.gcache` stress test took `18.6 ms` to run and immediately proved that track-only GPX files won't freeze the map with thousands of pins. **New Playbook Rule:** Every file parser or importer must ship with a multi-thousand-item stress test verifying both bounded output and sub-50ms parse time.
+- **Pass 8 Lesson:** Live browser verification caught an early `return` inside `DeviceOrientationEvent.requestPermission()` that silently skipped target framing when Chromium exposed a mock `requestPermission()` function. **New Playbook Rule:** Never `return` early from optional hardware-permission checks inside a dual-purpose UI button; run the permission request as a non-blocking side effect and always complete the primary visual action.
 
 ---
 
@@ -346,3 +347,19 @@
 
 ### Scorecard After Pass 7
 - Core Value: `10/10`, UX & Flow: `10/10`, Resilience & Data Safety: `9 -> 10/10` (+1: 5,000-point GPX downsampling + 10,000-cache stress validation + drag-and-drop GPX/JSON import verified). All other dimensions held steady.
+
+
+---
+
+## Pass 8 (Run 3): Interactive Compass Dial, iOS Permission, Free Roam Target Cycling & Pure Adversary Physics (2026-12-20)
+
+### Five-Seat Critique & Hypotheses
+1. **Pain Killer (iOS Compass Permission + 1-Tap Framing):** Upgrading `#hud-compass-dial` to an interactive `<button>` (`#btn-hud-compass`) that requests iOS 13+ `DeviceOrientationEvent.requestPermission()` once and always frames `[player, target]` fixes iOS compass calibration and adds 1-tap target framing.
+2. **Foundation (`src/icons.js` + `stepAdversaryPosition`):** Extracting `CACHE_ICONS` to `src/icons.js` and pure `stepAdversaryPosition()` to `src/geo.js` makes Hunter pursuit speeds (3/6/12 mph) and the 30 ft catch radius deterministically unit-testable.
+3. **UX & Flow (1-Tap Target Cycling):** Making the HUD target pill clickable (`#btn-hud-cycle-target`) plus adding desktop hotkey `N` reduces Free Roam target switching from 3 taps to 1 tap.
+
+### Verification Evidence (Caught & Fixed Early-Return Bug!)
+- **Unit Tests:** `17/17` passing in `86.4 ms` (added `stepAdversaryPosition` speed & 30 ft catch tests).
+- **Live Browser (`1280x800`):**
+  - Clicking `#btn-hud-cycle-target` and pressing `n` cycled cleanly through all 3 GPX targets with `"Target locked: ..."` toasts.
+  - Initial Check 4 caught an early `return` after `DeviceOrientationEvent.requestPermission()` that skipped framing on the first tap; fixed immediately and re-verified (`final_step_202.png`): single click on `#btn-hud-compass` immediately showed `"Framed target: Creek Crossing"` and framed both player (`x=764, y=408`) and target (`x=440, y=442`) with `0` console errors. *(Physical iPhone hardware compass sensor itself remains `UNVERIFIED (hardware-only)`.)*

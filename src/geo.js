@@ -135,6 +135,26 @@ export function filterAndSortCaches(
   });
 }
 
+export function stepAdversaryPosition(advLat, advLng, playerLat, playerLng, speedLevel = 1, deltaSeconds = 1) {
+  const distMiles = calculateDistanceMiles(advLat, advLng, playerLat, playerLng);
+  const distFeet = distMiles * 5280;
+  if (distFeet <= 30) {
+    return { caught: true, lat: playerLat, lng: playerLng, distFeet };
+  }
+  const mph = speedLevel === 1 ? 3 : speedLevel === 2 ? 6 : 12;
+  const stepMiles = (mph / 3600) * Math.max(0.1, deltaSeconds);
+  const ratio = distMiles > 0 ? Math.min(1, stepMiles / distMiles) : 1;
+  const nextLat = advLat + (playerLat - advLat) * ratio;
+  const nextLng = advLng + (playerLng - advLng) * ratio;
+  const nextDistFeet = calculateDistanceMiles(nextLat, nextLng, playerLat, playerLng) * 5280;
+  return {
+    caught: nextDistFeet <= 30,
+    lat: nextLat,
+    lng: nextLng,
+    distFeet: nextDistFeet
+  };
+}
+
 export function parseAndValidateGcache(jsonText, crc32Fn) {
   let data;
   try {

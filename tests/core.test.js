@@ -11,7 +11,8 @@ import {
   appendTrailPoint,
   computeCourseKey,
   evaluatePersonalBest,
-  filterAndSortCaches
+  filterAndSortCaches,
+  stepAdversaryPosition
 } from '../src/geo.js';
 import { computeSonarParams, getMasterVolume } from '../src/audio.js';
 import { buildGpxDocument, parseGpxToCaches } from '../src/gpx.js';
@@ -316,4 +317,19 @@ test('torture test: 5,000-point track-only GPX downsamples cleanly and 10,000-ca
   }));
   const parsedHuge = parseAndValidateGcache(JSON.stringify({ caches: tenThousand }), crc32);
   assert.equal(parsedHuge.caches.length, 10000);
+});
+
+test('stepAdversaryPosition moves Hunter toward player at correct speed and catches within 30 ft', () => {
+  // ~528 ft north of player (~0.1 mi)
+  const stalker = stepAdversaryPosition(39.10145, -96.71, 39.1, -96.71, 1, 1);
+  const hunter = stepAdversaryPosition(39.10145, -96.71, 39.1, -96.71, 2, 1);
+  const slayer = stepAdversaryPosition(39.10145, -96.71, 39.1, -96.71, 3, 1);
+
+  assert.equal(stalker.caught, false);
+  assert.ok(hunter.distFeet < stalker.distFeet, 'Hunter (6mph) should close faster than Stalker (3mph)');
+  assert.ok(slayer.distFeet < hunter.distFeet, 'Slayer (12mph) should close faster than Hunter (6mph)');
+
+  // Within 30 ft triggers catch immediately
+  const caught = stepAdversaryPosition(39.10005, -96.71, 39.1, -96.71, 1, 1);
+  assert.equal(caught.caught, true);
 });

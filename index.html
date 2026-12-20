@@ -98,10 +98,10 @@
         <!-- Active Gameplay Tactical HUD -->
         <section id="game-hud-panel" class="game-hud glass-panel ui-element" aria-label="Active race telemetry" hidden>
           <div class="hud-top-bar">
-            <div class="hud-target-info">
+            <button type="button" class="hud-target-info hud-target-btn" id="btn-hud-cycle-target" title="Tap to switch to next target (Free Roam)">
               <span class="hud-target-dot" aria-hidden="true"></span>
               <span id="hud-target-name" class="hud-target-name">Select a target</span>
-            </div>
+            </button>
             <div class="hud-top-right">
               <span id="hud-progress-pill" class="hud-progress-pill">0 / 0</span>
               <button type="button" class="hud-mini-btn" id="btn-hud-sonar" aria-label="Toggle proximity sonar audio" aria-pressed="false" title="Proximity Sonar">
@@ -117,11 +117,11 @@
               <span id="hud-distance-value" class="hud-distance-value">--</span>
               <span id="hud-bearing-text" class="hud-bearing-text">Acquiring GPS…</span>
             </div>
-            <div class="hud-compass-dial" aria-hidden="true">
-              <svg id="hud-compass-arrow" class="hud-compass-arrow" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+            <button type="button" class="hud-compass-dial" id="btn-hud-compass" aria-label="Frame target or calibrate live compass" title="Frame Target / Calibrate Compass">
+              <svg id="hud-compass-arrow" class="hud-compass-arrow" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z" />
               </svg>
-            </div>
+            </button>
           </div>
 
           <!-- Warm / Cold Proximity Fill Bar -->
