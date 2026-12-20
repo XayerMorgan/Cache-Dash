@@ -342,6 +342,44 @@ body.designer-open #pre-game-dock {
   transition: opacity 0.18s ease, transform 0.18s ease;
 }
 
+/* Drag-and-Drop File Import Overlay */
+.file-drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 250;
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  pointer-events: none;
+}
+
+.file-drop-card {
+  background: var(--surface);
+  color: var(--text-primary);
+  border: 2.5px dashed var(--brand-cobalt);
+  border-radius: 24px;
+  padding: 28px 36px;
+  text-align: center;
+  box-shadow: var(--shadow-lg);
+  max-width: 420px;
+}
+
+.file-drop-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--brand-cobalt);
+}
+
+.file-drop-sub {
+  font-size: 0.86rem;
+  color: var(--text-muted);
+  margin-top: 6px;
+}
+
 /* --- Active Gameplay Tactical HUD --- */
 .game-hud {
   width: 100%;

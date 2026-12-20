@@ -29,8 +29,16 @@
         <span id="gps-status-text">Acquiring GPS signal…</span>
       </div>
 
-      <!-- Hidden File Import Input (.gcache / .json) -->
-      <input type="file" id="locus-file-import" accept=".gcache,.json,application/json" class="sr-only" />
+      <!-- Hidden File Import Input (.gcache / .json / .gpx) -->
+      <input type="file" id="locus-file-import" accept=".gcache,.json,.gpx,application/json,application/gpx+xml" class="sr-only" />
+
+      <!-- Drag-and-Drop Course Import Overlay -->
+      <div id="file-drop-overlay" class="file-drop-overlay" aria-hidden="true" hidden>
+        <div class="file-drop-card">
+          <div class="file-drop-title">Drop Course File to Import</div>
+          <div class="file-drop-sub">Supports .gcache, .json, and .gpx waypoint/trail files</div>
+        </div>
+      </div>
 
       <!-- Overlay UI Layer -->
       <div id="ui-layer">
@@ -48,7 +56,7 @@
                   <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" />
                 </svg>
               </button>
-              <button type="button" class="icon-btn" id="btn-import-map" aria-label="Import .gcache map file" title="Import Map (.gcache)">
+              <button type="button" class="icon-btn" id="btn-import-map" aria-label="Import .gcache or .gpx map file" title="Import Map (.gcache / .gpx)">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
                 </svg>

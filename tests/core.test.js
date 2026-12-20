@@ -14,7 +14,7 @@ import {
   filterAndSortCaches
 } from '../src/geo.js';
 import { computeSonarParams, getMasterVolume } from '../src/audio.js';
-import { buildGpxDocument } from '../src/gpx.js';
+import { buildGpxDocument, parseGpxToCaches } from '../src/gpx.js';
 import { escapeHtml } from '../src/ui.js';
 import { crc32, mergeSettings, createDefaultSettings, generateExportData, state } from '../src/store.js';
 import { generateRandomCaches } from '../src/random_caches.js';
@@ -265,4 +265,55 @@ test('escapeHtml neutralizes HTML special characters safely', () => {
   assert.equal(escapeHtml('<script>"a" & \'b\'</script>'), '&lt;script&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/script&gt;');
   assert.equal(escapeHtml(null), '');
   assert.equal(escapeHtml(42), '42');
+});
+
+test('parseGpxToCaches round-trips buildGpxDocument waypoints, unescapes XML/CDATA, and rejects malformed GPX', () => {
+  const xml = buildGpxDocument({
+    name: 'Ridge & Valley <Loop>',
+    waypoints: [
+      { name: 'Oak & "Pine"', desc: 'Near <creek>', lat: 39.101, lng: -96.701 },
+      { name: 'Summit', desc: 'Top rock', lat: 39.112, lng: -96.715 }
+    ],
+    points: [
+      [39.101, -96.701],
+      [39.112, -96.715]
+    ]
+  });
+
+  const parsed = parseGpxToCaches(xml);
+  assert.equal(parsed.format, 'gpx');
+  assert.equal(parsed.settings.narrativeGoal, 'Ridge & Valley <Loop>');
+  assert.equal(parsed.caches.length, 2);
+  assert.equal(parsed.caches[0].name, 'Oak & "Pine"');
+  assert.equal(parsed.caches[0].desc, 'Near <creek>');
+  assert.equal(parsed.caches[0].lat, 39.101);
+
+  // CDATA + malformed XML rejection
+  const cdataGpx = `<gpx version="1.1"><wpt lat="40.5" lon="-74.2"><name><![CDATA[Hidden <Box>]]></name></wpt></gpx>`;
+  assert.equal(parseGpxToCaches(cdataGpx).caches[0].name, 'Hidden <Box>');
+
+  assert.throws(() => parseGpxToCaches('not xml at all'), /missing <gpx>/);
+  assert.throws(() => parseGpxToCaches('<gpx version="1.1"></gpx>'), /No valid waypoints/);
+});
+
+test('torture test: 5,000-point track-only GPX downsamples cleanly and 10,000-cache .gcache validates fast', () => {
+  const trkpts = [];
+  for (let i = 0; i < 5000; i++) {
+    trkpts.push(`<trkpt lat="${(39 + i * 0.0001).toFixed(6)}" lon="-96.700000"></trkpt>`);
+  }
+  const hugeGpx = `<gpx version="1.1"><trk><name>Ultra Trail</name><trkseg>${trkpts.join('')}</trkseg></trk></gpx>`;
+  const parsedTrack = parseGpxToCaches(hugeGpx, { maxTrackWaypoints: 20 });
+  assert.equal(parsedTrack.caches.length, 20);
+  assert.equal(parsedTrack.settings.isSequential, true);
+  assert.equal(parsedTrack.settings.narrativeGoal, 'Ultra Trail');
+
+  // 10,000-cache open .gcache stress validation
+  const tenThousand = Array.from({ length: 10000 }, (_, i) => ({
+    id: `T_${i}`,
+    name: `Node ${i}`,
+    lat: 39 + (i % 100) * 0.001,
+    lng: -96.7 + Math.floor(i / 100) * 0.001
+  }));
+  const parsedHuge = parseAndValidateGcache(JSON.stringify({ caches: tenThousand }), crc32);
+  assert.equal(parsedHuge.caches.length, 10000);
 });

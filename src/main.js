@@ -2869,18 +2869,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     showToast('All local caches cleared', 'info');
   });
 
-  // File Import (.gcache & open JSON)
-  document.getElementById('locus-file-import')?.addEventListener('change', async (e) => {
-    const file = e.target.files?.[0];
+  // File Import (.gcache, open .json, and standard .gpx) + Drag-and-Drop
+  const handleCourseFileImport = async (file) => {
     if (!file) return;
-
     try {
       const { importCaches } = await import('./import.js');
-      const { count, settings: imp, verified } = await importCaches(file);
+      const { count, settings: imp, verified, format } = await importCaches(file);
 
       await stopGameLoop();
       await saveSettings({
-        narrativeGoal: imp.narrativeGoal || file.name.replace(/\.(gcache|json)$/i, ''),
+        narrativeGoal: imp.narrativeGoal || file.name.replace(/\.(gcache|json|gpx)$/i, ''),
         narrativeStory: imp.narrativeStory || '',
         isSequential: Boolean(imp.isSequential),
         targetTimeMinutes: Number(imp.targetTimeMinutes) || 0,
@@ -2892,21 +2890,62 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
 
       closeAllDrawers(false);
+      dismissActiveModal();
       if (map) map.closePopup();
       renderAllSavedPins();
       updateMissionHeader();
       fitAllCachesOnMap(true);
 
+      const suffix = format === 'gpx' ? ' from GPX' : verified ? ' (verified)' : '';
       showToast(
-        `Loaded ${count} ${count === 1 ? 'cache' : 'caches'}${verified ? ' (verified)' : ''}!`,
+        `Loaded ${count} ${count === 1 ? 'cache' : 'caches'}${suffix}!`,
         'success',
         3200
       );
     } catch (err) {
       showToast(`Import failed: ${err.message}`, 'error', 4500);
+    }
+  };
+
+  document.getElementById('locus-file-import')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    try {
+      await handleCourseFileImport(file);
     } finally {
       e.target.value = '';
     }
+  });
+
+  // Drag-and-drop .gcache / .json / .gpx onto the app window
+  const dropOverlay = document.getElementById('file-drop-overlay');
+  let dragDepth = 0;
+  const hasDraggedFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
+
+  window.addEventListener('dragenter', (e) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    dragDepth += 1;
+    if (dropOverlay) dropOverlay.hidden = false;
+  });
+
+  window.addEventListener('dragover', (e) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+  });
+
+  window.addEventListener('dragleave', (e) => {
+    if (!hasDraggedFiles(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0 && dropOverlay) dropOverlay.hidden = true;
+  });
+
+  window.addEventListener('drop', async (e) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    if (dropOverlay) dropOverlay.hidden = true;
+    const file = e.dataTransfer?.files?.[0];
+    if (file) await handleCourseFileImport(file);
   });
 
   // Initial Map Centering

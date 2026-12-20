@@ -1,9 +1,10 @@
 import { crc32, saveCache, deleteAllCaches } from './store.js';
 import { parseAndValidateGcache } from './geo.js';
+import { parseGpxToCaches } from './gpx.js';
 
 /**
- * Import a Cache Dash (.gcache or .json) map file.
- * Supports both checksum-verified exports AND open external/LLM-authored .gcache payloads.
+ * Import a Cache Dash (.gcache / .json) or standard GPX (.gpx) file.
+ * Supports checksum-verified exports, open external .gcache payloads, and GPX 1.0/1.1 files.
  */
 export async function importCaches(file) {
   return new Promise((resolve, reject) => {
@@ -11,8 +12,12 @@ export async function importCaches(file) {
 
     reader.onload = async (e) => {
       try {
-        const text = e.target.result;
-        const { caches: sanitizedCaches, settings, verified } = parseAndValidateGcache(text, crc32);
+        const text = String(e.target.result || '');
+        const isGpx = /\.gpx$/i.test(file?.name || '') || /^\s*<\?xml|^\s*<gpx\b/i.test(text);
+
+        const { caches: sanitizedCaches, settings, verified, format } = isGpx
+          ? parseGpxToCaches(text)
+          : { ...parseAndValidateGcache(text, crc32), format: 'gcache' };
 
         await deleteAllCaches();
 
@@ -23,7 +28,8 @@ export async function importCaches(file) {
         resolve({
           count: sanitizedCaches.length,
           settings,
-          verified
+          verified,
+          format
         });
       } catch (err) {
         reject(err instanceof Error ? err : new Error(String(err)));
