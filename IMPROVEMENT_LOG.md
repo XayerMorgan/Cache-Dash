@@ -409,3 +409,18 @@
 - **Unit & Torture Tests:** `18/18` passing in `130.9 ms` (`computeCourseTileUrls` continental-box torture test strictly capped at `64`).
 - **Production Build:** `vite build` passes in `294 ms` (`geocache@1.4.0`), `0` console errors.
 - **Live Browser (`1280x800`):** Verified `#header-version-badge` (`v1.4.0 · b99c395`), Settings footer (`Cache Dash v1.4.0 · b99c395 · 100% Local Offline`), and live `Cache Course Tiles Offline` completing `Ready offline: 22 / 22 street tiles cached.` (`final_step_210.png`).
+
+
+---
+
+## Pass 11 (Run 4, `v1.4.1`): Zero-Server Shareable Course Links (`#course=...`) (2026-12-20)
+
+### Six-Seat Critique & Hypotheses
+1. **Lateral Expansive Leap (Zero-Server Shareable Links):** Encoding compact course JSON (goal, story, sequential flag, timer, trigger radius, and caches) into a base64url URL hash (`src/share.js`) lets players share a full course via a single clickable URL with zero server or account, verified by unit/torture tests (Unicode/emoji round-trip, corrupted/oversized token rejection) and live browser `#course=...` import.
+
+### Verification Evidence
+- **Unit Tests:** `19/19` passing in `139.9 ms`.
+- **Production Build:** `vite build` passes in `283 ms` (`geocache@1.4.1`), `0` console errors.
+- **Live Browser (`1280x800`):**
+  - Export modal displayed `Copy Shareable Link (Zero-Server)` -> clicked -> toast `"Shareable course link copied to clipboard!"`.
+  - Navigating to `#course=...` opened `"Import Shared Course?"` modal (`Shared Park Dash`, `2 caches`) -> clicking `Load Course` updated Mission Header (`2 Caches · 75 pts · Sequential · 15m Limit`), drew dashed green sequential route connecting numbered pins `1` and `2`, and cleared `window.location.hash` (`final_step_218.png`).

@@ -38,6 +38,7 @@ import {
 } from './geo.js';
 import { CACHE_ICONS } from './icons.js';
 import { computeCourseTileUrls, precacheTiles } from './tiles.js';
+import { encodeCourseToShareToken, decodeCourseFromShareToken, buildShareCourseUrl } from './share.js';
 
 export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.4.0';
 export const GIT_SHA = typeof __GIT_SHA__ !== 'undefined' ? __GIT_SHA__ : 'dev';
@@ -2340,6 +2341,32 @@ window.actionProceedExport = async (mode) => {
   }
 };
 
+window.actionCopyShareLink = async () => {
+  try {
+    const token = encodeCourseToShareToken({ caches: state.caches, settings: state.settings });
+    const shareUrl = buildShareCourseUrl(window.location.href, token);
+    dismissActiveModal();
+
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(shareUrl);
+      showToast('Shareable course link copied to clipboard!', 'success', 3200);
+      return;
+    }
+
+    const ta = document.createElement('textarea');
+    ta.value = shareUrl;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    showToast(ok ? 'Shareable course link copied!' : 'Could not copy link automatically.', ok ? 'success' : 'error');
+  } catch (err) {
+    showToast(err.message || 'Could not generate share link.', 'error', 4000);
+  }
+};
+
 // --- Bootstrap & Event Wiring ---
 document.addEventListener('DOMContentLoaded', async () => {
   // Stamp visible QC version badge in header, settings footer, and global metadata
@@ -2485,8 +2512,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             <label for="export-filename-input">File Name</label>
             <input type="text" id="export-filename-input" value="${escapeHtml(defaultName || 'cachedash_map')}" />
           </div>
+          <button type="button" onclick="window.actionCopyShareLink()" class="btn-primary btn-emerald">Copy Shareable Link (Zero-Server)</button>
           <button type="button" onclick="window.actionProceedExport('local')" class="btn-primary">Download .gcache File</button>
-          ${isMobile ? `<button type="button" onclick="window.actionProceedExport('cloud')" class="btn-primary btn-emerald">Share via OS Sheet / Drive</button>` : ''}
+          ${isMobile ? `<button type="button" onclick="window.actionProceedExport('cloud')" class="btn-secondary">Share via OS Sheet / Drive</button>` : ''}
         </div>`
     });
   });
@@ -3058,8 +3086,58 @@ document.addEventListener('DOMContentLoaded', async () => {
     fitAllCachesOnMap(true);
   }
 
-  // Trigger clean first-run welcome only if map is empty
-  setTimeout(() => runBootSequence(), 220);
+  // Check for incoming Zero-Server Shareable Course Link (#course=...)
+  const checkIncomingShareHash = async () => {
+    const hash = window.location.hash || '';
+    if (!hash.startsWith('#course=')) return false;
+    const token = hash.slice('#course='.length);
+    try {
+      const decoded = decodeCourseFromShareToken(token);
+      const safeGoal = escapeHtml(decoded.settings.narrativeGoal);
+      const count = decoded.caches.length;
+      const confirmed = await showCustomModal(
+        'Import Shared Course?',
+        `Load <strong>${safeGoal}</strong> (<strong>${count}</strong> ${count === 1 ? 'cache' : 'caches'}) from this share link? This replaces your current map caches.`,
+        { confirmText: 'Load Course', confirmClass: 'btn-primary btn-emerald' }
+      );
+      // Clear hash cleanly so reloading does not re-prompt
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
+      if (confirmed) {
+        await stopGameLoop();
+        await deleteAllCaches();
+        for (const c of decoded.caches) {
+          await saveCache(c);
+        }
+        await saveSettings({
+          ...decoded.settings,
+          game: { ...createDefaultSettings().game }
+        });
+        renderAllSavedPins();
+        updateMissionHeader();
+        fitAllCachesOnMap(true);
+        showToast(`Loaded "${decoded.settings.narrativeGoal}" (${count} ${count === 1 ? 'cache' : 'caches'})!`, 'success', 3400);
+      }
+      return true;
+    } catch (err) {
+      showToast(`Shared link error: ${err.message}`, 'error', 4200);
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
+      return false;
+    }
+  };
+
+  window.addEventListener('hashchange', () => {
+    checkIncomingShareHash();
+  });
+
+  // Trigger share-link import if present, otherwise clean first-run welcome if map is empty
+  setTimeout(async () => {
+    const handledShare = await checkIncomingShareHash();
+    if (!handledShare) runBootSequence();
+  }, 220);
 
   // Register Service Worker for Offline Caching
   if ('serviceWorker' in navigator) {

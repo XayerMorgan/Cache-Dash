@@ -18,6 +18,7 @@ import { computeSonarParams, getMasterVolume } from '../src/audio.js';
 import { buildGpxDocument, parseGpxToCaches } from '../src/gpx.js';
 import { escapeHtml } from '../src/ui.js';
 import { latLngToTileXY, computeCourseTileUrls } from '../src/tiles.js';
+import { encodeCourseToShareToken, decodeCourseFromShareToken, buildShareCourseUrl } from '../src/share.js';
 import { crc32, mergeSettings, createDefaultSettings, generateExportData, state } from '../src/store.js';
 import { generateRandomCaches } from '../src/random_caches.js';
 
@@ -361,4 +362,37 @@ test('latLngToTileXY and computeCourseTileUrls generate valid bounded tile URLs'
   ];
   const capped = computeCourseTileUrls(hugeBox, { zooms: [14, 15, 16], maxTiles: 64 });
   assert.equal(capped.length, 64);
+});
+
+test('shareable course link codec round-trips Unicode courses and rejects tampered/oversized tokens', () => {
+  const token = encodeCourseToShareToken({
+    settings: {
+      narrativeGoal: '🌲 Creek & Trail Sprint!',
+      narrativeStory: 'Find all 2 checkpoints.',
+      isSequential: true,
+      targetTimeMinutes: 15,
+      triggerRadiusFt: 60
+    },
+    caches: [
+      { name: 'Oak Stash', lat: 29.892, lng: -98.004, points: 25, iconId: 'tree', sequenceNum: 1, desc: 'Under bench' },
+      { name: 'Summit Flag', lat: 29.888, lng: -97.999, points: 50, iconId: 'flag', sequenceNum: 2, desc: '' }
+    ]
+  });
+
+  const url = buildShareCourseUrl('https://cachedash.app/#old', token);
+  assert.ok(url.startsWith('https://cachedash.app/#course='));
+
+  const decoded = decodeCourseFromShareToken(token);
+  assert.equal(decoded.settings.narrativeGoal, '🌲 Creek & Trail Sprint!');
+  assert.equal(decoded.settings.isSequential, true);
+  assert.equal(decoded.settings.targetTimeMinutes, 15);
+  assert.equal(decoded.settings.triggerRadiusFt, 60);
+  assert.equal(decoded.caches.length, 2);
+  assert.equal(decoded.caches[0].name, 'Oak Stash');
+  assert.equal(decoded.caches[0].points, 25);
+
+  // Reject empty, corrupted, and oversized tokens
+  assert.throws(() => encodeCourseToShareToken({ caches: [] }), /Add at least one cache/);
+  assert.throws(() => decodeCourseFromShareToken('!!!not-valid-base64!!!'), /Invalid or corrupted/);
+  assert.throws(() => decodeCourseFromShareToken('A'.repeat(25000)), /exceeds maximum length/);
 });
