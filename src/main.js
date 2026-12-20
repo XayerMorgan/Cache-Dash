@@ -16,6 +16,14 @@ import {
 } from './store.js';
 import { buildGpxDocument, downloadGpxFile } from './gpx.js';
 import {
+  escapeHtml,
+  showToast,
+  showGpsPill,
+  hideGpsPill,
+  showCustomModal,
+  dismissActiveModal
+} from './ui.js';
+import {
   calculateDistanceMiles,
   calculateBearing,
   bearingToCardinal,
@@ -103,6 +111,7 @@ let targetRadiusCircle = null;
 let sequenceRouteLayer = null;
 let runTrailLayer = null;
 let runTrailPoints = [];
+let historyPreviewLayer = null;
 
 let gameTimerInterval = null;
 let wakeLock = null;
@@ -115,7 +124,6 @@ let rosterSearchQuery = '';
 let rosterActiveTab = 'caches'; // 'caches' | 'history'
 let simGpsEnabled = false;
 let activeDrawerId = null;
-let modalCloseHandler = null;
 let lastFocusedElement = null;
 
 window.isAutoCenter = true;
@@ -124,15 +132,6 @@ const mapMarkers = {};
 const noSleep = new NoSleep();
 
 // --- Utilities ---
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 function getStoredHome() {
   const raw = localStorage.getItem('locus_home');
   if (!raw) return null;
@@ -192,62 +191,6 @@ function formatDistance(miles) {
 
 function formatTriggerRadius(feet) {
   return formatTriggerRadiusWithUnits(feet, state.settings.units || 'imperial');
-}
-
-// --- Toast Notifications (Replaces all browser alert() calls, supports Undo actions) ---
-function showToast(message, type = 'info', durationMs = 3400, action = null) {
-  const container = document.getElementById('toast-container');
-  if (!container) return;
-
-  const toast = document.createElement('div');
-  toast.className = `toast ${type}`;
-  toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
-
-  const msgSpan = document.createElement('span');
-  msgSpan.textContent = message;
-  toast.appendChild(msgSpan);
-
-  let dismissed = false;
-  const dismiss = () => {
-    if (dismissed) return;
-    dismissed = true;
-    toast.style.opacity = '0';
-    toast.style.transform = 'translateY(8px)';
-    toast.style.transition = 'opacity 0.2s ease, transform 0.2s ease';
-    setTimeout(() => toast.remove(), 220);
-  };
-
-  if (action && typeof action.onClick === 'function') {
-    const actionBtn = document.createElement('button');
-    actionBtn.type = 'button';
-    actionBtn.className = 'toast-action-btn';
-    actionBtn.textContent = action.label || 'Undo';
-    actionBtn.addEventListener('click', async () => {
-      dismiss();
-      await action.onClick();
-    });
-    toast.appendChild(actionBtn);
-  }
-
-  container.appendChild(toast);
-  while (container.children.length > 3) {
-    container.firstElementChild.remove();
-  }
-
-  setTimeout(dismiss, durationMs);
-}
-
-// --- Non-blocking GPS Pill ---
-function showGpsPill(text = 'Acquiring GPS signal…') {
-  const pill = document.getElementById('gps-status-pill');
-  const txt = document.getElementById('gps-status-text');
-  if (txt) txt.textContent = text;
-  if (pill) pill.hidden = false;
-}
-
-function hideGpsPill() {
-  const pill = document.getElementById('gps-status-pill');
-  if (pill) pill.hidden = true;
 }
 
 // --- Wake Lock ---
@@ -408,136 +351,6 @@ function closeAllDrawers(restoreFocus = true) {
     lastFocusedElement.focus();
     lastFocusedElement = null;
   }
-}
-
-// --- Custom Accessible Modal System ---
-function showCustomModal(title, message, options = {}) {
-  return new Promise((resolve) => {
-    const backdrop = document.getElementById('custom-modal-backdrop');
-    const modal = document.getElementById('custom-modal');
-    const titleEl = document.getElementById('modal-title');
-    const msgEl = document.getElementById('modal-message');
-    const inputContainer = document.getElementById('modal-input-container');
-    const inputLabel = document.getElementById('modal-input-label');
-    const inputEl = document.getElementById('modal-input');
-    const storyContainer = document.getElementById('modal-story-container');
-    const storyEl = document.getElementById('modal-story-textarea');
-    const timeContainer = document.getElementById('modal-time-container');
-    const timeInput = document.getElementById('modal-time-input');
-    const htmlContainer = document.getElementById('modal-html-container');
-    const footer = document.getElementById('modal-footer');
-    const btnCancel = document.getElementById('modal-btn-cancel');
-    const btnConfirm = document.getElementById('modal-btn-confirm');
-    const btnX = document.getElementById('modal-btn-x');
-
-    const prevFocus = document.activeElement;
-
-    titleEl.textContent = title;
-    msgEl.innerHTML = message || '';
-
-    if (options.htmlContent) {
-      htmlContainer.hidden = false;
-      htmlContainer.innerHTML = options.htmlContent;
-    } else {
-      htmlContainer.hidden = true;
-      htmlContainer.innerHTML = '';
-    }
-
-    if (options.showInput) {
-      inputContainer.hidden = false;
-      inputLabel.textContent = options.inputLabel || 'Mission Goal Title';
-      inputEl.value = options.inputValue ?? '';
-      inputEl.placeholder = options.inputPlaceholder || 'Enter value…';
-    } else {
-      inputContainer.hidden = true;
-    }
-
-    if (options.showStory) {
-      storyContainer.hidden = false;
-      storyEl.value = options.storyValue ?? '';
-    } else {
-      storyContainer.hidden = true;
-    }
-
-    if (options.showTimeInfo) {
-      timeContainer.hidden = false;
-      timeInput.value = options.timeValue ?? 0;
-    } else {
-      timeContainer.hidden = true;
-    }
-
-    btnConfirm.textContent = options.confirmText || 'Confirm';
-    btnCancel.textContent = options.cancelText || 'Cancel';
-    btnConfirm.className = options.confirmClass || 'btn-primary';
-
-    if (options.hideDefaultButtons) {
-      footer.hidden = true;
-    } else {
-      footer.hidden = false;
-      btnCancel.hidden = !!options.hideCancel;
-    }
-
-    btnX.hidden = !!options.lockDismiss;
-
-    backdrop.classList.add('active');
-    backdrop.setAttribute('aria-hidden', 'false');
-    modal.classList.add('open');
-    modal.setAttribute('aria-hidden', 'false');
-
-    const finish = (val) => {
-      backdrop.classList.remove('active');
-      backdrop.setAttribute('aria-hidden', 'true');
-      modal.classList.remove('open');
-      modal.setAttribute('aria-hidden', 'true');
-      btnConfirm.onclick = null;
-      btnCancel.onclick = null;
-      btnX.onclick = null;
-      backdrop.onclick = null;
-      modalCloseHandler = null;
-      if (prevFocus && typeof prevFocus.focus === 'function') {
-        setTimeout(() => prevFocus.focus(), 40);
-      }
-      resolve(val);
-    };
-
-    modalCloseHandler = () => {
-      if (!options.lockDismiss) finish(null);
-    };
-
-    btnConfirm.onclick = () => {
-      if (options.htmlContent) {
-        finish(htmlContainer);
-      } else if (options.showInput || options.showStory || options.showTimeInfo) {
-        finish({
-          text: inputEl.value,
-          story: storyEl.value,
-          timeMinutes: Math.max(0, parseInt(timeInput.value, 10) || 0)
-        });
-      } else {
-        finish(true);
-      }
-    };
-
-    btnCancel.onclick = () => finish(null);
-    btnX.onclick = () => finish(null);
-    backdrop.onclick = () => {
-      if (!options.lockDismiss) finish(null);
-    };
-
-    setTimeout(() => {
-      if (options.showInput) {
-        inputEl.focus();
-        inputEl.select();
-      } else {
-        const focusTarget = modal.querySelector('input, button:not([hidden])');
-        if (focusTarget) focusTarget.focus();
-      }
-    }, 80);
-  });
-}
-
-function dismissActiveModal() {
-  if (modalCloseHandler) modalCloseHandler();
 }
 
 // --- Mission Header & Dock Status Sync ---
@@ -722,7 +535,42 @@ function updateUserLocationMarker(lat, lng, accuracyMeters = null) {
   updateActiveOverlayLines();
 }
 
-// --- Live GPS Breadcrumb Trail & Signature Capture Burst ---
+// --- Live GPS Breadcrumb Trail, History Preview & Signature Capture Burst ---
+function clearHistoryTrailPreview() {
+  if (historyPreviewLayer && map) {
+    map.removeLayer(historyPreviewLayer);
+    historyPreviewLayer = null;
+  }
+}
+
+function previewRunTrailOnMap(run) {
+  if (!map || !Array.isArray(run?.trail) || run.trail.length < 2) {
+    showToast('No recorded GPS path for this run.', 'info', 2200);
+    return;
+  }
+  clearHistoryTrailPreview();
+  closeAllDrawers(false);
+  setFollowMode(false);
+  historyPreviewLayer = L.polyline(run.trail, {
+    color: '#2563eb',
+    weight: 4.5,
+    opacity: 0.85,
+    dashArray: '2 8',
+    lineCap: 'round',
+    lineJoin: 'round',
+    interactive: false
+  }).addTo(map);
+  map.fitBounds(L.latLngBounds(run.trail), {
+    paddingTopLeft: [36, 195],
+    paddingBottomRight: [76, 115],
+    maxZoom: 17
+  });
+  showToast(`Previewing trail: ${run.goal || 'Run'}`, 'info', 8000, {
+    label: 'Clear',
+    onClick: () => clearHistoryTrailPreview()
+  });
+}
+
 function clearRunTrail() {
   runTrailPoints = [];
   if (runTrailLayer && map) {
@@ -961,8 +809,9 @@ async function startGameLoop(isResume = false) {
   requestWakeLock();
   closeAllDrawers(false);
 
-  // Clear any old Adversary markers & previous trail
+  // Clear any old Adversary markers, history preview & previous trail
   despawnAdversary();
+  clearHistoryTrailPreview();
   if (!isResume) clearRunTrail();
 
   if (!isResume || !state.settings.game?.startTime) {
@@ -1750,15 +1599,19 @@ function renderRunHistory(container, subtitle) {
       const timeStr = formatShortDuration(run.elapsedSeconds || 0);
       const distStr = formatDistance(run.distanceMiles || 0);
       const pbChip = run.isNewBest ? `<span class="meta-chip meta-chip-pb">★ PB</span>` : '';
+      const cacheCountNum = run.cacheCount || 0;
+      const cacheWord = cacheCountNum === 1 ? 'cache' : 'caches';
+      const hasTrail = Array.isArray(run.trail) && run.trail.length >= 2;
 
       return `
         <div class="history-card">
           <div class="history-card-top">
             <div>
               <div class="history-card-title">${safeGoal}</div>
-              <div class="history-card-date">${dateStr} · ${run.cacheCount || 0} caches</div>
+              <div class="history-card-date">${dateStr} · ${cacheCountNum} ${cacheWord}</div>
             </div>
             <div class="history-card-actions">
+              ${hasTrail ? `<button type="button" class="chip-btn" data-run-preview="${run.id}" aria-label="Preview trail for ${safeGoal}">Trail</button>` : ''}
               <button type="button" class="chip-btn" data-run-gpx="${run.id}" aria-label="Download GPX for ${safeGoal}">GPX</button>
               <button type="button" class="roster-icon-btn" data-run-delete="${run.id}" title="Delete run" aria-label="Delete run ${safeGoal}">×</button>
             </div>
@@ -1774,6 +1627,13 @@ function renderRunHistory(container, subtitle) {
       `;
     })
     .join('');
+
+  container.querySelectorAll('[data-run-preview]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = (state.runs || []).find((r) => r.id === btn.dataset.runPreview);
+      if (target) previewRunTrailOnMap(target);
+    });
+  });
 
   container.querySelectorAll('[data-run-gpx]').forEach((btn) => {
     btn.addEventListener('click', () => window.actionDownloadRunGpx(btn.dataset.runGpx));
@@ -2389,7 +2249,7 @@ window.actionCheckIn = async (id) => {
     setTimeout(() => {
       showCustomModal(
         'Course Complete!',
-        `You secured all <strong>${state.caches.length}</strong> caches in <strong>${escapeHtml(state.settings.narrativeGoal)}</strong>.`,
+        `You secured all <strong>${state.caches.length}</strong> ${state.caches.length === 1 ? 'cache' : 'caches'} in <strong>${escapeHtml(state.settings.narrativeGoal)}</strong>.`,
         {
           hideDefaultButtons: true,
           htmlContent: `

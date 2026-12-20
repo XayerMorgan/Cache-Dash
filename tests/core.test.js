@@ -15,6 +15,7 @@ import {
 } from '../src/geo.js';
 import { computeSonarParams, getMasterVolume } from '../src/audio.js';
 import { buildGpxDocument } from '../src/gpx.js';
+import { escapeHtml } from '../src/ui.js';
 import { crc32, mergeSettings, createDefaultSettings, generateExportData, state } from '../src/store.js';
 import { generateRandomCaches } from '../src/random_caches.js';
 
@@ -258,4 +259,10 @@ test('buildGpxDocument generates valid escaped GPX 1.1 with waypoints and trackp
   const emptyGpx = buildGpxDocument({ name: 'Empty', points: [], waypoints: [] });
   assert.ok(emptyGpx.includes('<gpx'));
   assert.ok(!emptyGpx.includes('<trk>'));
+});
+
+test('escapeHtml neutralizes HTML special characters safely', () => {
+  assert.equal(escapeHtml('<script>"a" & \'b\'</script>'), '&lt;script&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/script&gt;');
+  assert.equal(escapeHtml(null), '');
+  assert.equal(escapeHtml(42), '42');
 });

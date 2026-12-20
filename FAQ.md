@@ -47,8 +47,10 @@ If The Hunter closes within **500 ft**, your HUD flashes red and emits a proximi
 
 ---
 
-## Field Audio & Privacy
+## Field Audio, History & Privacy
 
-- **Warm / Cold Proximity Sonar:** Toggle the speaker icon in the active HUD (or in Settings) for an audio sonar ping that speeds up and rises in pitch as you get closer.
+- **Warm / Cold Proximity Sonar:** Toggle the speaker icon in the active HUD (or in Settings) for an audio sonar ping that speeds up and rises in pitch as you get closer. Adjust master **Audio Volume** in **Rules & Settings**.
 - **Local Voice Announcements:** Optional offline text-to-speech reads cache names and clues when you arrive.
+- **Run History, Personal Bests & GPX Export:** Completed runs are saved locally in the **Run History** tab inside **Roster**. Preview past GPS trails directly on the map, beat your per-course **Personal Best**, or export any recorded trail as a standard `.gpx` file.
+- **Desktop Keyboard Shortcuts:** Press `A` to add a cache, `R` for Roster, `F` to fit all caches, `M` to cycle map layers, `?` for this guide, and `Esc` to close panels.
 - **100% Local Privacy:** Zero cloud tracking or servers. Everything stays in your browser's local `IndexedDB`.

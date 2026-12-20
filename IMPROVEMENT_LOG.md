@@ -65,6 +65,7 @@
 - **Pass 3 Lesson:** Fading out persistent header/dock chrome during Cache Designer mode (`body.designer-open`) solved the overlap by *subtraction* rather than complex layout math, improving both desktop and mobile map visibility simultaneously. **New Playbook Rule:** Before adding complex responsive offset math to resolve overlapping overlays, first ask if the conflicting chrome should be hidden while that mode is active.
 - **Pass 4 Lesson:** Extracting `src/audio.js` and `filterAndSortCaches()` unlocked direct unit testing for audio clamping/sonar math and Roster filtering while keeping `src/main.js` focused on orchestration. **New Playbook Rule:** Whenever adding a new feature, isolate its pure state/formatting/filtering logic into a side-effect-free module first so unit tests cover edge cases before touching the DOM.
 - **Pass 5 Lesson:** Reading the actual Victory & Run History screenshots (`step_157`, `step_163`) caught a micro-copy pluralization flaw (`"1 caches"`) that functional tests never flag. **New Playbook Rule:** Always audit singular/plural copy (`1 cache` vs `2 caches`) on every newly rendered card or modal screenshot.
+- **Pass 6 Lesson:** Decoupling `src/ui.js`, `src/audio.js`, `src/gpx.js`, and `src/geo.js` kept every new capability under 150 lines per module with instant `node --test` feedback (`79 ms`). **New Playbook Rule:** Keep new features in focused `<200`-line ES modules with dedicated unit tests rather than growing `src/main.js`.
 
 ---
 
@@ -281,4 +282,45 @@
 | 8 | Accessibility | 9 | 9 | 0 | `role="tablist"`, `role="tab"`, `aria-selected`, and labeled GPX/delete controls. |
 | 9 | Identity | 9 | 9 | 0 | Unmistakable offline-first tactical field instrument. |
 | 10 | Wow | 9 | 10 | +1 | Exporting your actual live-recorded GPS race trail as a real `.gpx` file straight from an offline browser app. |
+
+---
+
+## Pass 6 (Run 2): Run History Trail Preview, `src/ui.js` Extraction & Field Guide Polish (2026-12-20)
+
+### Critique Summary (5 Seats)
+- **Confused new user:** `"1 caches"` appeared on Victory modal and Run History cards; desktop shortcuts and Run History/GPX features were undocumented in the in-app Field Guide (`FAQ.md`).
+- **Impatient expert:** Run History let you export `.gpx` but didn't let you visually preview a past run's recorded GPS trail directly on the map.
+- **Performance engineer:** Extracting accessible UI primitives (`escapeHtml`, `showToast`, `showCustomModal`, `dismissActiveModal`, `showGpsPill`/`hideGpsPill`) into `src/ui.js` reduces `src/main.js` complexity; SW cache needed bump to `v5`.
+
+### Changes Shipped
+1. **Visual Trail Preview from Run History (`src/main.js`):** Added a 1-tap `Trail` button on Run History cards (when `run.trail.length >= 2`) that renders the past run's dotted blue route polyline (`#2563eb`), frames it cleanly below the top header, and offers a `Clear` toast action (auto-cleared on new race start).
+2. **Extracted `src/ui.js` & SW `v5` (`src/ui.js`, `src/main.js`, `public/sw.js`, `tests/core.test.js`):** Decoupled UI primitives from `src/main.js` (`-140` net lines in `src/main.js`), added `escapeHtml` unit tests, and bumped Service Worker `CACHE_NAME` to `'cachedash-offline-v5'`.
+3. **Micro-Copy & Field Guide Polish (`src/main.js`, `FAQ.md`):** Fixed singular/plural `"1 cache"` copy on Victory modal and Run History cards; updated `FAQ.md` with Run History, GPX Export, Personal Bests, Audio Volume, and Desktop Keyboard Shortcuts.
+
+### Verification Evidence
+- **Unit Tests:** `14/14` passing in `79.4 ms`.
+- **Production Build:** `vite build` passes in `169 ms`, `0` console errors.
+- **Live Browser (`1280x800`):**
+  - Run History tab (`step_169_shot_1.png`): verified `1 cache` singular grammar and `Trail` button next to `GPX` and `×`.
+  - Clicking `Trail` (`step_171_shot_1.png`): verified blue dotted trail polyline (`#2563eb`) rendered cleanly below top banner + `"Previewing trail: ..."` toast with `Clear` button; clicking `Clear` removed the polyline cleanly.
+  - Pressing `?` opened updated Field Guide mentioning Run History, GPX Export, and Desktop Keyboard Shortcuts; `Escape` closed cleanly.
+
+### Final Scorecard (End of Run 2 — 6 Total Passes)
+| # | Dimension | Run 1 End (Pass 3) | Run 2 End (Pass 6) | Net (Run 2) | Evidence |
+|---|-----------|--------------------|--------------------|-------------|----------|
+| 1 | Core value | 9 | 10 | +1 | End-to-end offline race lifecycle: design → race → live trail → PB → Run History → map trail preview → `.gpx` export. |
+| 2 | User experience | 9 | 10 | +1 | Roster live search + `All/Left/Done`, 1-tap Trail preview + Clear, Run History + Undo, singular grammar, updated Field Guide. |
+| 3 | Visual craft | 9 | 9 | 0 | Clean `Caches | Run History` tabs, search/filter strip, dotted cobalt trail preview, trophy cards. |
+| 4 | Sound and feedback | 5 | 5 | 0 | Audio math & volume clamping unit-tested in `src/audio.js`; audible speaker playback remains UNVERIFIED in headless browser (capped at 5 per Rule 2). |
+| 5 | Performance | 8 | 9 | +1 | Incremental marker diffing eliminates full-layer DOM teardown on target switch; `169 ms` Vite build, `0` console errors. |
+| 6 | Code health | 8 | 9 | +1 | Extracted `src/audio.js`, `src/gpx.js`, `src/ui.js`; `14/14` unit tests passing in `79 ms`. |
+| 7 | Reliability | 9 | 9 | 0 | IndexedDB `LocusDB` v3 migration verified live, SW `v5`, Undo on cache & run deletion, dynamic popup cache lookup. |
+| 8 | Accessibility | 9 | 9 | 0 | `role="tablist"`/`role="tab"`, `aria-selected`, labeled search/filter/history actions, WCAG focus trap. |
+| 9 | Identity | 9 | 9 | 0 | Cohesive offline Field Instrument identity throughout. |
+| 10 | Wow | 9 | 10 | +1 | Live GPS trail + capture shockwave + Personal Best + visual Run History trail replay + standard `.gpx` export. |
+
+### Next Run — Top 3 Targets
+1. **Real-Device Audio, Haptics & Compass Calibration Pass:** Verify WebAudio chimes, sonar, TTS, and `DeviceOrientationEvent` compass heading on physical mobile hardware (and add an iOS 13+ `DeviceOrientationEvent.requestPermission()` prompt button in the HUD for Safari users).
+2. **GPX Import Support (`.gpx` → Cache Course):** Complement `.gpx` export by letting users import any `.gpx` waypoint file (from AllTrails, Gaia, or Geocaching) directly into Cache Dash as a playable course.
+3. **Extract `src/map.js` from `src/main.js`:** Separate Leaflet layer/overlay/marker management into `src/map.js` to bring `src/main.js` under ~1,500 lines.
 
