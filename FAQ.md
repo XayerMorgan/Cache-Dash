@@ -31,7 +31,8 @@ Enable **Enforce Sequential Order** inside **Rules & Settings** to turn your map
 ## Maps, Sharing & Open `.gcache` / `.gpx` Formats
 
 ### Sharing, QR Codes & Saved Course Library
-- Tap the **Export** button in the top bar to scan/download an offline **QR Code**, **Copy Shareable Link (Zero-Server)** (`#course=...`), or save a checksum-verified `.gcache` file.
+- Tap the **Export** button in the top bar to scan/download an offline **QR Code**, **Print / Save PDF Trail Sheet** (1-page paper backup with QR code and clue table), **Copy Shareable Link (Zero-Server)** (`#course=...`), or save a checksum-verified `.gcache` file.
+- Open **Rules & Settings → Backup, Reset & Data** to **Backup All Data** or **Restore Backup** (exports/restores your entire local profile with CRC32 verification).
 - Open **Roster → Saved** to save your current course to your local **Course Library** and switch between multiple courses in one tap.
 - Tap **Import** (or **drag and drop** a file onto the map) to open the **Import Course** hub: pick any `.gcache` / `.json` / `.gpx` file, paste a friend's `#course=...` share link, or scan a QR code on supported browsers. Cache Dash restores the mission title, story, sequential rules, and frames the map automatically.
 

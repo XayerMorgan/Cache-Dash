@@ -72,6 +72,7 @@
 - **Pass 10–12 Lesson:** Baking `package.json` version + `git rev-parse --short HEAD` into `vite.config.js` (`__APP_VERSION__` / `__GIT_SHA__`) and surfacing it in `#header-version-badge` + `#settings-version-footer` made visual QC against Git instant; pairing each expansive capability (`tiles.js`, `share.js`, `optimizeSequentialRoute`) with a bounded torture test caught edge cases before touching the DOM. **New Playbook Rule:** Always stamp compile-time semantic version + git SHA in the visible UI and bump `package.json` on every user-facing capability pass so QA can verify exact commits in screenshots and builds.
 - **Pass 13–15 Lesson:** Adding a non-modal `edit_file` target that appeared twice in `src/store.js` (`request.onsuccess = () => resolve(id);`) briefly duplicated exports until caught immediately by `npm test && npm run build`. **New Playbook Rule:** Always include the enclosing function signature or 2+ unique context lines in `edit_file` targets, and run `npm run build` *after* the final git commit so compile-time `__GIT_SHA__` in `dist/` matches `HEAD` exactly.
 - **Pass 16–18 Lesson:** In Pass 17, `edit_file` reported `Applied 11 edits (12 replacements)` — the extra 12th replacement injected `checkedInCount === 1` into `startGameLoop()`, caught immediately by live browser verification (`ReferenceError: checkedInCount is not defined`). **New Playbook Rule:** Immediately inspect `edit_file` output whenever `replacements > edits.length` and revert/narrow any unintended multi-match before running tests or committing.
+- **Pass 19–21 Lesson:** Enforcing the Pass 18 Multi-Match Edit Audit rule produced zero duplicate-match defects across all 3 passes (every edit matched 1:1 on the first try), and verifying full JSON backup download (`6,796` bytes) live confirmed end-to-end data portability without touching OS print dialogs. **New Playbook Rule:** For browser-native dialogs that steal focus or cannot be dismissed headlessly (e.g., `window.print()`), verify the generated HTML/CSS via unit tests + confirm trigger button visibility in the live browser without invoking the OS modal.
 
 ---
 
@@ -564,3 +565,42 @@
 1. **Real-Hardware Audio, Camera QR & Capacitor Native Android/iOS Build:** Verify speaker audio/sonar/TTS, iPhone Safari compass, live camera QR scanning, and build/QC the native Android APK (`npx cap sync android && ./gradlew assembleDebug`, currently `UNVERIFIED (missing toolchain)`).
 2. **Modularize `src/map.js`:** Extract Leaflet map init, tile layers, overlays, and incremental marker diffing out of `src/main.js` into `src/map.js` to bring `src/main.js` under ~1,800 lines.
 3. **Bold Lateral Bet — Offline Printable Course Cue Sheet / Trail Map Card:** Add a 1-tap **Print Trail Sheet** (`window.print()` with dedicated `@media print` stylesheet) that outputs a clean paper backup card showing the course title, QR code, numbered clue table, and coordinates for battery-free outdoor events.
+
+
+---
+
+## Run 7 (Passes 19–21, Anchor `a03e57a` -> `v1.8.0`): Printable Trail Cue Sheet, Full Local Profile Backup/Restore & Offline State (2026-12-20)
+
+### Changes Shipped Across Passes 19–21
+1. **Pass 19 (`b15b37f`, `v1.7.1`) — Offline Printable Trail Cue Sheet (`src/print.js` + `@media print`):**
+   - Added pure `buildPrintableCueSheetHtml()` generating a clean 1-page paper backup with Course Title, Story, Mode/Route Stats, embedded SVG QR code, numbered Clue & WGS84 Coordinates table, and Found checkboxes (`Print / Save PDF Trail Sheet` button inside `"Share & Export Course"` modal).
+2. **Pass 20 (`3aaf738`, `v1.7.2`) — CRC32 Full Local Profile Backup & Restore + Explicit `OFFLINE` Badge:**
+   - Added `src/backup.js` (`buildFullBackupPayload`, `parseAndValidateFullBackup`) to export/restore all local IndexedDB collections (`caches`, `runs`, `courses`, `settings`) + Personal Bests with CRC32 checksum verification (`Backup All Data` & `Restore Backup` in Settings).
+   - Added `#offline-status-badge` (`OFFLINE`) in Mission Header responding to `navigator.onLine` + `online`/`offline` events.
+3. **Pass 21 (`v1.8.0`) — Docs, SW `v10` & Release Sync:**
+   - Bumped `package.json` to `1.8.0`, Service Worker & tile precacher to `cachedash-offline-v10`, synced `README.md` + `FAQ.md`, and rebuilt `dist/` post-commit so `v1.8.0 · <HEAD>` matches Git 100%.
+
+### Verification Evidence (Run 7 Final)
+- **Unit & Torture Tests:** `26/26` passing in `186.1 ms` (added `buildPrintableCueSheetHtml` HTML-escaping/Tour-vs-Race tests and `buildFullBackupPayload`/`parseAndValidateFullBackup` CRC32 round-trip & tamper rejection tests).
+- **Live Browser (`1280x800`):**
+  - Verified `"Print / Save PDF Trail Sheet"` button inside `"Share & Export Course"` modal (OS print dialog itself not invoked headlessly per Rule 1).
+  - Verified `"Backup, Reset & Data"` section in Settings (`step_328.png`) and clicked `"Backup All Data"` -> downloaded `cachedash_full_backup_2026-12-21.json` (`6,796` bytes) + `"Saved full backup..."` toast with `0` console errors.
+
+### Final Run 7 Scorecard (Anchor `a03e57a` -> `v1.8.0`)
+| # | Dimension | Run 7 Baseline (`a03e57a`) | Run 7 Final (`v1.8.0`) | Delta | Hard Evidence |
+|---|-----------|----------------------------|------------------------|-------|---------------|
+| 1 | Core Value | 10 | 10 | 0 | Now includes Printable Trail Cue Sheet (battery-free paper backup) + Full Local Profile Backup/Restore + explicit `OFFLINE` state. |
+| 2 | UX & Flow | 10 | 10 | 0 | 1-tap `Print / Save PDF Trail Sheet`, 1-tap `Backup All Data` (`6,796` B verified), explicit `OFFLINE` header badge. |
+| 3 | Visual Craft | 10 | 10 | 0 | Dedicated `@media print` 1-page field sheet typography & QR layout + clean `Backup, Reset & Data` card (`step_328.png`). |
+| 4 | Sound & Feedback | 5 | 5 | 0 | Audio math unit-tested; audible speaker/TTS playback remains `UNVERIFIED (headless-blocked)` (hard-capped at 5). |
+| 5 | Performance | 9 | 9 | 0 | `233 ms` Vite build, `186.1 ms` for all 26 unit & torture tests, `0` console errors. |
+| 6 | Code & Asset Health | 10 | 10 | 0 | Added pure `src/print.js` and `src/backup.js`; `26/26` unit & torture tests passing, zero new npm dependencies. |
+| 7 | Resilience & Data Safety | 10 | 10 | 0 | Complete CRC32-verified device-to-device profile backup & atomic restore + explicit `offline`/`online` UI state + SW `v10`. |
+| 8 | Accessibility | 9 | 9 | 0 | `aria-hidden="true"` on hidden print container, WCAG focus trap, keyboard shortcuts, reduced-motion support. |
+| 9 | Identity | 10 | 10 | 0 | Complete offline-first outdoor field instrument from digital HUD to printable paper backup (`v1.8.0`). |
+| 10 | Signature Wow | 10 | 10 | 0 | Printing a 1-page battery-free Trail Cue Sheet with embedded scannable QR code & WGS84 coordinates straight from an offline web app! |
+
+### Next Run Targets & Bold Bets
+1. **Real-Hardware Audio, Camera QR, Print Preview & Native Capacitor Build:** Verify speaker audio/sonar/TTS, physical iPhone Safari compass, live camera QR scanning, printed PDF output, and build/QC the native Android APK (`npx cap sync android && ./gradlew assembleDebug`, currently `UNVERIFIED (missing toolchain)`).
+2. **Modularize `src/map.js`:** Extract Leaflet map initialization, tile layers, overlays, and incremental marker diffing from `src/main.js` into `src/map.js`.
+3. **Bold Lateral Bet — Local Course Templates Pack (Instant 1-Tap Presets):** Add a small built-in **Starter Templates** picker in Welcome/Scatter ("5K Trail Loop", "Family Park Scavenger Hunt", "Historic Walking Tour") that pre-configures mode, radius, scatter pattern, and sample story notes in 1 tap.

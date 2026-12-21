@@ -13,8 +13,9 @@ Cache Dash is a privacy-first, offline geocaching and outdoor racing app. The Ca
 - Street, satellite, and topographic maps (100% offline-bundled Leaflet CSS & SVG pins) plus 1-tap **Offline Backcountry Map Pack** tile pre-caching
 - Adversary mode (Stalker, Hunter, Slayer), master volume control, and warm/cold proximity sonar with optional local text-to-speech
 - Indoor test mode: click the map to walk a course without GPS
-- Offline **Inline SVG QR Code** share card, **Unified Import Hub** (file picker, paste share link, and native camera QR scanner), checksummed `.gcache` import/export, and standard `.gpx` 1.1 waypoint/track import via picker or drag-and-drop
-- Visible build version & git-SHA QC badge (`v1.7.0 · <sha>`) in the header and settings footer
+- Offline **Inline SVG QR Code** share card, **Printable Trail Cue Sheet** (1-page paper backup with QR + clues + WGS84 coordinates), **Unified Import Hub** (file picker, paste share link, and native camera QR scanner), checksummed `.gcache` import/export, and standard `.gpx` 1.1 waypoint/track import via picker or drag-and-drop
+- CRC32-verified **Full Local Profile Backup & Restore** (caches, saved courses, run history, Personal Bests, settings) plus explicit **OFFLINE** status indicator
+- Visible build version & git-SHA QC badge (`v1.8.0 · <sha>`) in the header and settings footer
 - Desktop keyboard shortcuts (`A` Add, `R` Roster, `F` Fit All, `M` Map Style, `N` Next Target, `?` Field Guide, `Esc` Close)
 
 ## Tech stack
