@@ -39,7 +39,8 @@ import {
   evaluatePersonalBest,
   filterAndSortCaches,
   stepAdversaryPosition,
-  optimizeSequentialRoute
+  optimizeSequentialRoute,
+  computeCourseStats
 } from './geo.js';
 import { CACHE_ICONS } from './icons.js';
 import { computeCourseTileUrls, precacheTiles } from './tiles.js';
@@ -361,6 +362,23 @@ function updateMissionHeader() {
     modeChip.textContent = tour
       ? (state.settings.isSequential ? 'Guided Tour · Seq' : 'Guided Tour')
       : (state.settings.isSequential ? 'Sequential' : 'Free Roam');
+  }
+
+  const routeChip = document.getElementById('meta-route-chip');
+  if (routeChip) {
+    if (count >= 2) {
+      const stats = computeCourseStats(state.caches, {
+        isSequential: !!state.settings.isSequential,
+        startPoint: getStoredHome()
+      });
+      const estMins = stats.walkMinutes;
+      const estLabel = estMins >= 60 ? `${Math.floor(estMins / 60)}h ${estMins % 60}m` : `${estMins}m`;
+      routeChip.hidden = false;
+      routeChip.textContent = `${state.settings.isSequential ? '' : '~'}${formatDistance(stats.totalMiles)} · ${estLabel} walk`;
+      routeChip.title = `Estimated walk (~3 mph): ${estLabel} · Jog (~6 mph): ${stats.jogMinutes}m`;
+    } else {
+      routeChip.hidden = true;
+    }
   }
 
   const playBtn = document.getElementById('btn-play-game');

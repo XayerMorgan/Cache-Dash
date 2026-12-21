@@ -245,6 +245,27 @@ export function optimizeSequentialRoute(caches, startPoint = null) {
   return { orderedIds: route.map((c) => c.id), beforeMiles, afterMiles, savedPct };
 }
 
+export function computeCourseStats(caches, { isSequential = false, startPoint = null } = {}) {
+  const valid = (Array.isArray(caches) ? caches : []).filter(
+    (c) => Number.isFinite(Number(c?.lat)) && Number.isFinite(Number(c?.lng))
+  );
+  if (valid.length < 2) {
+    return { totalMiles: 0, walkMinutes: 0, jogMinutes: 0 };
+  }
+
+  let totalMiles = 0;
+  if (isSequential) {
+    const ordered = [...valid].sort((a, b) => (a.sequenceNum || 0) - (b.sequenceNum || 0));
+    totalMiles = computeRouteDistanceMiles(ordered, startPoint);
+  } else {
+    totalMiles = optimizeSequentialRoute(valid, startPoint).afterMiles;
+  }
+
+  const walkMinutes = Math.max(1, Math.round((totalMiles / 3) * 60));
+  const jogMinutes = Math.max(1, Math.round((totalMiles / 6) * 60));
+  return { totalMiles, walkMinutes, jogMinutes };
+}
+
 export function parseAndValidateGcache(jsonText, crc32Fn) {
   let data;
   try {

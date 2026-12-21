@@ -13,7 +13,8 @@ import {
   evaluatePersonalBest,
   filterAndSortCaches,
   stepAdversaryPosition,
-  optimizeSequentialRoute
+  optimizeSequentialRoute,
+  computeCourseStats
 } from '../src/geo.js';
 import { computeSonarParams, getMasterVolume } from '../src/audio.js';
 import { buildGpxDocument, parseGpxToCaches } from '../src/gpx.js';
@@ -446,4 +447,19 @@ test('createCourseSnapshot strips run check-in state and preserves tour/sequenti
   assert.equal(snap.settings.isSequential, true);
   assert.equal(snap.caches[0].checkedInTime, undefined);
   assert.equal(snap.caches[0].pointsAwarded, undefined);
+});
+
+test('computeCourseStats calculates accurate route distance and walk/jog estimates', () => {
+  assert.equal(computeCourseStats([]).totalMiles, 0);
+  assert.equal(computeCourseStats([{ lat: 39.0, lng: -96.7 }]).totalMiles, 0);
+
+  // ~3 miles apart (0.0434 deg lat ~ 3.0 mi -> ~60m walk, ~30m jog)
+  const pts = [
+    { id: '1', lat: 39.0, lng: -96.7, sequenceNum: 1 },
+    { id: '2', lat: 39.0434, lng: -96.7, sequenceNum: 2 }
+  ];
+  const stats = computeCourseStats(pts, { isSequential: true });
+  assert.ok(stats.totalMiles > 2.9 && stats.totalMiles < 3.1, `Expected ~3.0 mi, got ${stats.totalMiles}`);
+  assert.ok(stats.walkMinutes >= 58 && stats.walkMinutes <= 62);
+  assert.ok(stats.jogMinutes >= 28 && stats.jogMinutes <= 32);
 });
