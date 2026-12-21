@@ -471,3 +471,16 @@
 - **Unit Tests:** `20/20` passing in `131.1 ms` (verified `playMode: 'tour'` round-trips through `encodeCourseToShareToken` / `decodeCourseFromShareToken`).
 - **Production Build:** `vite build` passes in `187 ms` (`geocache@1.5.1`), `0` console errors.
 - **Live Browser (`1280x800`):** Switched to `Tour` in Settings -> header showed `12 Stops · Guided Tour · Seq · 15m Limit` (points hidden), Active HUD showed `Guided Tour` & `End Tour`, arriving at Stop #1 opened `"Stop 1 of 12: Fountain Node"` Waypoint Story Card with `🔊 Read Aloud` and `Next Stop →` (`step_265_shot_1.png`).
+
+
+---
+
+## Pass 14 (Run 5, `v1.5.2`): Offline Inline SVG QR Code Share Card (2026-12-20)
+
+### Six-Seat Critique & Hypotheses
+1. **Bold Lateral Leap (Offline QR Code Distribution):** Adding `src/qr.js` (backed by lightweight zero-dep `qrcode-generator`) inside the `"Share & Export Course"` modal lets a trailhead organizer hold up their phone and let friends scan the zero-server `#course=...` QR code offline, or download a printable vector `_qr.svg` poster badge.
+
+### Verification Evidence
+- **Unit Tests:** `21/21` passing in `106.8 ms` (`generateQrSvg` verified inline SVG output + empty/oversized `>1800` char rejection).
+- **Production Build:** `vite build` passes in `148 ms` (`geocache@1.5.2`), `0` console errors.
+- **Live Browser (`1280x800`):** Clicked `#btn-sync` -> `"Share & Export Course"` modal rendered crisp `158x158` inline `<svg>` QR code inside `#export-qr-card` (`step_277_shot_1.png`), clicking `Download QR (.svg)` triggered `shared_park_dash_qr.svg` (`image/svg+xml`) and showed `"Saved shared_park_dash_qr.svg"` toast.

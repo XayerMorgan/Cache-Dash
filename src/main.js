@@ -40,6 +40,7 @@ import {
 import { CACHE_ICONS } from './icons.js';
 import { computeCourseTileUrls, precacheTiles } from './tiles.js';
 import { encodeCourseToShareToken, decodeCourseFromShareToken, buildShareCourseUrl } from './share.js';
+import { generateQrSvg } from './qr.js';
 
 export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.4.0';
 export const GIT_SHA = typeof __GIT_SHA__ !== 'undefined' ? __GIT_SHA__ : 'dev';
@@ -358,11 +359,15 @@ function updateMissionHeader() {
       : (state.settings.isSequential ? 'Sequential' : 'Free Roam');
   }
 
-  const playLabel = document.querySelector('#btn-play-game span');
+  const playBtn = document.getElementById('btn-play-game');
+  const playLabel = playBtn?.querySelector('span');
   if (playLabel) playLabel.textContent = tour ? 'Tour' : 'Start';
+  if (playBtn) playBtn.setAttribute('aria-label', tour ? 'Start tour' : 'Start race');
 
-  const stopLabel = document.querySelector('#btn-stop-game span');
+  const stopBtn = document.getElementById('btn-stop-game');
+  const stopLabel = stopBtn?.querySelector('span');
   if (stopLabel) stopLabel.textContent = tour ? 'End Tour' : 'Stop Race';
+  if (stopBtn) stopBtn.setAttribute('aria-label', tour ? 'End tour' : 'Stop race');
 
   const timerChip = document.getElementById('meta-timer-chip');
   if (timerChip) timerChip.textContent = targetMins > 0 ? `${targetMins}m Limit` : 'Open Timer';
@@ -2427,6 +2432,27 @@ window.actionProceedExport = async (mode) => {
   }
 };
 
+window.actionDownloadQrSvg = () => {
+  const svg = window._lastQrSvg;
+  if (!svg) return;
+  const inputEl = document.getElementById('export-filename-input');
+  const base = (inputEl?.value.trim() || 'cachedash_qr').replace(/[^a-z0-9._-]+/gi, '_').toLowerCase();
+  const fileName = `${base}_qr.svg`;
+  const blob = new Blob([svg], { type: 'image/svg+xml' });
+  const url = URL.createObjectURL(blob);
+  try {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    showToast(`Saved ${fileName}`, 'success', 2400);
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+};
+
 window.actionCopyShareLink = async () => {
   try {
     const token = encodeCourseToShareToken({ caches: state.caches, settings: state.settings });
@@ -2590,11 +2616,31 @@ document.addEventListener('DOMContentLoaded', async () => {
       .toLowerCase();
     const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
 
-    await showCustomModal('Export Map (.gcache)', 'Save your caches and mission settings to share or back up locally.', {
+    let qrBlockHtml = '';
+    window._lastQrSvg = null;
+    try {
+      const token = encodeCourseToShareToken({ caches: state.caches, settings: state.settings });
+      const shareUrl = buildShareCourseUrl(window.location.href, token);
+      const qrSvg = generateQrSvg(shareUrl);
+      if (qrSvg) {
+        window._lastQrSvg = qrSvg;
+        qrBlockHtml = `
+          <div class="qr-share-card" id="export-qr-card">
+            <div class="qr-svg-frame">${qrSvg}</div>
+            <span class="qr-share-caption">Scan with any phone camera to load this course offline</span>
+            <button type="button" onclick="window.actionDownloadQrSvg()" class="chip-btn">Download QR (.svg)</button>
+          </div>`;
+      } else {
+        qrBlockHtml = `<p class="setting-help" style="text-align:center;">Course too dense for a single QR code — use Copy Link or .gcache file below.</p>`;
+      }
+    } catch (_) {}
+
+    await showCustomModal('Share & Export Course', 'Scan the QR code, copy a zero-server link, or save a .gcache backup file.', {
       hideDefaultButtons: true,
       htmlContent: `
-        <div style="display:flex; flex-direction:column; gap:10px; margin-top:10px;">
-          <div class="form-group" style="margin-bottom:4px;">
+        <div style="display:flex; flex-direction:column; gap:10px; margin-top:8px;">
+          ${qrBlockHtml}
+          <div class="form-group" style="margin-bottom:2px;">
             <label for="export-filename-input">File Name</label>
             <input type="text" id="export-filename-input" value="${escapeHtml(defaultName || 'cachedash_map')}" />
           </div>

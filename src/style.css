@@ -418,6 +418,40 @@ body.designer-open #pre-game-dock {
   margin-top: 6px;
 }
 
+/* Inline Offline QR Code Card inside Export Modal */
+.qr-share-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.qr-svg-frame {
+  width: 176px;
+  height: 176px;
+  padding: 8px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
+}
+
+.qr-svg-frame svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.qr-share-caption {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
 /* --- Active Gameplay Tactical HUD --- */
 .game-hud {
   width: 100%;

@@ -1,6 +1,6 @@
 {
   "name": "geocache",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -24,6 +24,7 @@
     "@capacitor/share": "^8.0.1",
     "leaflet": "^1.9.4",
     "marked": "^17.0.4",
-    "nosleep.js": "^0.12.0"
+    "nosleep.js": "^0.12.0",
+    "qrcode-generator": "^2.0.4"
   }
 }

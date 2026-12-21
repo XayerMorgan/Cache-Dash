@@ -20,6 +20,7 @@ import { buildGpxDocument, parseGpxToCaches } from '../src/gpx.js';
 import { escapeHtml } from '../src/ui.js';
 import { latLngToTileXY, computeCourseTileUrls } from '../src/tiles.js';
 import { encodeCourseToShareToken, decodeCourseFromShareToken, buildShareCourseUrl } from '../src/share.js';
+import { generateQrSvg, MAX_QR_TEXT_LENGTH } from '../src/qr.js';
 import { crc32, mergeSettings, createDefaultSettings, generateExportData, state } from '../src/store.js';
 import { generateRandomCaches } from '../src/random_caches.js';
 
@@ -423,4 +424,14 @@ test('optimizeSequentialRoute shortens zig-zag courses and scales cleanly to 100
   const bigRes = optimizeSequentialRoute(big, { lat: 39, lng: -96.7 });
   assert.equal(bigRes.orderedIds.length, 100);
   assert.ok(bigRes.afterMiles <= bigRes.beforeMiles);
+});
+
+test('generateQrSvg renders valid inline SVG QR code and safely rejects empty/oversized inputs', () => {
+  const svg = generateQrSvg('https://cachedash.app/#course=abc123');
+  assert.ok(typeof svg === 'string' && svg.startsWith('<svg '));
+  assert.ok(svg.includes('shape-rendering="crispEdges"'));
+  assert.ok(svg.includes('<path d="M'));
+
+  assert.equal(generateQrSvg(''), null);
+  assert.equal(generateQrSvg('x'.repeat(MAX_QR_TEXT_LENGTH + 1)), null);
 });
