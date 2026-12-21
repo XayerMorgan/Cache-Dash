@@ -29,6 +29,7 @@ import {
   extractShareTokenFromInput
 } from '../src/share.js';
 import { generateQrSvg, MAX_QR_TEXT_LENGTH } from '../src/qr.js';
+import { buildPrintableCueSheetHtml } from '../src/print.js';
 import { crc32, mergeSettings, createDefaultSettings, generateExportData, createCourseSnapshot, state } from '../src/store.js';
 import { generateRandomCaches } from '../src/random_caches.js';
 
@@ -484,4 +485,27 @@ test('createHotDropWaypoint and getHotDropRemainingSeconds enforce distance and 
   assert.equal(getHotDropRemainingSeconds(drop, now + 60_000), 120);
   assert.equal(getHotDropRemainingSeconds(drop, now + 200_000), 0);
   assert.equal(createHotDropWaypoint(NaN, -98.0), null);
+});
+
+test('buildPrintableCueSheetHtml escapes HTML, embeds QR SVG, and adapts to Tour vs Race mode', () => {
+  const html = buildPrintableCueSheetHtml({
+    caches: [{ name: 'Oak & <Rock>', desc: 'Look under "bench"', lat: 29.892, lng: -98.004, points: 25, sequenceNum: 1 }],
+    settings: { narrativeGoal: 'Creek <Sprint>', playMode: 'race', isSequential: true },
+    qrSvg: '<svg></svg>',
+    distanceLabel: '1.20 mi',
+    walkMinutes: 24,
+    buildLabel: 'v1.7.1'
+  });
+  assert.ok(html.includes('Creek &lt;Sprint&gt;'));
+  assert.ok(html.includes('Oak &amp; &lt;Rock&gt;'));
+  assert.ok(html.includes('<svg></svg>'));
+  assert.ok(html.includes('29.89200, -98.00400'));
+  assert.ok(html.includes('Total Points:'));
+
+  const tourHtml = buildPrintableCueSheetHtml({
+    caches: [{ name: 'Stop 1', lat: 29.89, lng: -98.0 }],
+    settings: { narrativeGoal: 'Museum Walk', playMode: 'tour' }
+  });
+  assert.ok(tourHtml.includes('Guided Tour'));
+  assert.ok(!tourHtml.includes('Total Points:'));
 });

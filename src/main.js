@@ -53,6 +53,7 @@ import {
   extractShareTokenFromInput
 } from './share.js';
 import { generateQrSvg } from './qr.js';
+import { buildPrintableCueSheetHtml } from './print.js';
 
 export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.4.0';
 export const GIT_SHA = typeof __GIT_SHA__ !== 'undefined' ? __GIT_SHA__ : 'dev';
@@ -2705,6 +2706,31 @@ window.actionProceedExport = async (mode) => {
   }
 };
 
+window.actionPrintCueSheet = () => {
+  const sheet = document.getElementById('print-cue-sheet');
+  if (!sheet) return;
+  const stats = computeCourseStats(state.caches, {
+    isSequential: !!state.settings.isSequential,
+    startPoint: getStoredHome()
+  });
+  sheet.innerHTML = buildPrintableCueSheetHtml({
+    caches: state.caches,
+    settings: state.settings,
+    qrSvg: window._lastQrSvg || null,
+    distanceLabel: stats.totalMiles > 0 ? formatDistance(stats.totalMiles) : '',
+    walkMinutes: stats.walkMinutes,
+    buildLabel: BUILD_LABEL
+  });
+  dismissActiveModal();
+  setTimeout(() => {
+    try {
+      window.print();
+    } catch (_) {
+      showToast('Print dialog unavailable in this environment.', 'info');
+    }
+  }, 80);
+};
+
 window.actionDownloadQrSvg = () => {
   const svg = window._lastQrSvg;
   if (!svg) return;
@@ -3025,6 +3051,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           </div>
           <button type="button" onclick="window.actionCopyShareLink()" class="btn-primary btn-emerald">Copy Shareable Link (Zero-Server)</button>
           <button type="button" onclick="window.actionProceedExport('local')" class="btn-primary">Download .gcache File</button>
+          <button type="button" onclick="window.actionPrintCueSheet()" class="btn-secondary">Print / Save PDF Trail Sheet</button>
           ${isMobile ? `<button type="button" onclick="window.actionProceedExport('cloud')" class="btn-secondary">Share via OS Sheet / Drive</button>` : ''}
         </div>`
     });
