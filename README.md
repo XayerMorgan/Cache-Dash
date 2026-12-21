@@ -5,15 +5,15 @@ Cache Dash is a privacy-first, offline geocaching and outdoor racing app. The Ca
 ## Features
 
 - Non-blocking interactive map designer with drag-to-place pins, instant Delete + Undo, or one-tap Quick Scatter courses
+- **Classic Race Mode** (hands-free check-in, animated capture shockwaves, 2x/3x combos, Personal Bests) AND **Guided Audio Tour Mode** (relaxed Waypoint Story Cards with offline **Read Aloud**)
 - Tactical HUD with interactive compass dial (iOS compass calibration + 1-tap target framing), distance, dashed target line, and live GPS breadcrumb trail
-- Hands-free check-in inside the trigger radius, animated capture shockwaves, score combos (2x / 3x), and per-course Personal Bests
-- Local Run History in IndexedDB with 1-tap map trail preview and standard **GPX 1.1** route export
+- Local **Course Library** (save and switch between multiple courses in 1 tap) and **Run History** in IndexedDB with 1-tap map trail preview and standard **GPX 1.1** route export
 - Live Roster search and status filtering (`All / Left / Done`), optional sequential routes with 1-tap **Smart Route Optimizer** (2-opt shortest path + Undo), Daylight/Night themes, and imperial or metric units
 - Street, satellite, and topographic maps (100% offline-bundled Leaflet CSS & SVG pins) plus 1-tap **Offline Backcountry Map Pack** tile pre-caching
 - Adversary mode (Stalker, Hunter, Slayer), master volume control, and warm/cold proximity sonar with optional local text-to-speech
 - Indoor test mode: click the map to walk a course without GPS
-- Zero-server **Shareable Course Links** (`#course=...`), checksummed `.gcache` import/export, and standard `.gpx` 1.1 waypoint/track import via picker or drag-and-drop
-- Visible build version & git-SHA QC badge (`v1.5.0 · <sha>`) in the header and settings footer
+- Offline **Inline SVG QR Code** share card, zero-server **Shareable Course Links** (`#course=...`), checksummed `.gcache` import/export, and standard `.gpx` 1.1 waypoint/track import via picker or drag-and-drop
+- Visible build version & git-SHA QC badge (`v1.6.0 · <sha>`) in the header and settings footer
 - Desktop keyboard shortcuts (`A` Add, `R` Roster, `F` Fit All, `M` Map Style, `N` Next Target, `?` Field Guide, `Esc` Close)
 
 ## Tech stack

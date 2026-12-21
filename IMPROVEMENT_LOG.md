@@ -70,6 +70,7 @@
 - **Pass 8 Lesson:** Live browser verification caught an early `return` inside `DeviceOrientationEvent.requestPermission()` that silently skipped target framing when Chromium exposed a mock `requestPermission()` function. **New Playbook Rule:** Never `return` early from optional hardware-permission checks inside a dual-purpose UI button; run the permission request as a non-blocking side effect and always complete the primary visual action.
 - **Pass 9 Lesson:** Syncing `README.md`, `FAQ.md`, `public/sw.js`, and `dist/` in the final pass prevents documentation drift and stale PWA shells from lagging behind shipped code. **New Playbook Rule:** Every run's final pass must verify `README.md`, in-app `FAQ.md`, Service Worker cache version, and production `dist/` build in lockstep.
 - **Pass 10–12 Lesson:** Baking `package.json` version + `git rev-parse --short HEAD` into `vite.config.js` (`__APP_VERSION__` / `__GIT_SHA__`) and surfacing it in `#header-version-badge` + `#settings-version-footer` made visual QC against Git instant; pairing each expansive capability (`tiles.js`, `share.js`, `optimizeSequentialRoute`) with a bounded torture test caught edge cases before touching the DOM. **New Playbook Rule:** Always stamp compile-time semantic version + git SHA in the visible UI and bump `package.json` on every user-facing capability pass so QA can verify exact commits in screenshots and builds.
+- **Pass 13–15 Lesson:** Adding a non-modal `edit_file` target that appeared twice in `src/store.js` (`request.onsuccess = () => resolve(id);`) briefly duplicated exports until caught immediately by `npm test && npm run build`. **New Playbook Rule:** Always include the enclosing function signature or 2+ unique context lines in `edit_file` targets, and run `npm run build` *after* the final git commit so compile-time `__GIT_SHA__` in `dist/` matches `HEAD` exactly.
 
 ---
 
@@ -484,3 +485,39 @@
 - **Unit Tests:** `21/21` passing in `106.8 ms` (`generateQrSvg` verified inline SVG output + empty/oversized `>1800` char rejection).
 - **Production Build:** `vite build` passes in `148 ms` (`geocache@1.5.2`), `0` console errors.
 - **Live Browser (`1280x800`):** Clicked `#btn-sync` -> `"Share & Export Course"` modal rendered crisp `158x158` inline `<svg>` QR code inside `#export-qr-card` (`step_277_shot_1.png`), clicking `Download QR (.svg)` triggered `shared_park_dash_qr.svg` (`image/svg+xml`) and showed `"Saved shared_park_dash_qr.svg"` toast.
+
+
+---
+
+## Pass 15 (Run 5 Final, `v1.6.0`): Local Multi-Course Library (`LocusDB` v4) & Full `v1.6.0` Release Sync (2026-12-20)
+
+### Six-Seat Critique & Hypotheses
+1. **Foundation & UX Leap (Local Multi-Course Library):** Upgrading `LocusDB` to v4 (`courses` store in `src/store.js`) and adding a 3rd tab **`Saved`** inside Cache Roster (`Caches | Saved | History`) lets players save, switch between, and delete+Undo multiple local courses (tours, sprints, neighborhood hunts) in 1 tap without file juggling.
+2. **Release Sync (`v1.6.0`):** Bumping `package.json` to `1.6.0`, SW & tile cache to `cachedash-offline-v8`, and syncing `README.md` + `FAQ.md` brings docs, PWA cache, and `dist/` bundle 100% into lockstep.
+
+### Verification Evidence
+- **Unit & Torture Tests:** `22/22` passing in `110.8 ms` (added `createCourseSnapshot` check-in stripping & rule preservation test).
+- **Production Build:** `vite build` passes in `145 ms` (`geocache@1.6.0`), `0` console errors.
+- **Live Browser (`1280x800`):**
+  - Clean `LocusDB` v3 -> v4 upgrade with `0` console errors.
+  - Roster 3-tab bar (`Caches | Saved | History`) -> `Saved` tab -> `+ Save Current Course (12 caches)` created card (`Shared Park Dash · 12 caches · Race · Sequential`, `step_289_shot_1.png`).
+  - Clicked `×` -> removed immediately + Undo toast -> clicked `Undo` -> restored (`Restored "Shared Park Dash"`) -> clicked `Load` -> closed Roster + `"Loaded \"Shared Park Dash\"!"` toast.
+
+### Final Run 5 Scorecard (Anchor `cd353f3` -> `v1.6.0`)
+| # | Dimension | Run 5 Baseline (`cd353f3`) | Run 5 Final (`v1.6.0`) | Delta | Hard Evidence |
+|---|-----------|----------------------------|------------------------|-------|---------------|
+| 1 | Core Value | 10 | 10 | 0 | Now supports **Race Mode + Guided Audio Tour Mode**, **Offline SVG QR Code** trailhead sharing, and **Local Multi-Course Library** (`LocusDB` v4). |
+| 2 | UX & Flow | 10 | 10 | 0 | 3-tab Roster (`Caches | Saved | History`), 1-tap course save/load + Undo, inline scannable QR card, Waypoint Story Cards with Read Aloud. |
+| 3 | Visual Craft | 9 | 10 | +1 | Crisp inline SVG QR share card (`step_277_shot_1.png`), clean 3-tab Roster bar, calm Tour HUD & Story Cards (`step_265_shot_1.png`). |
+| 4 | Sound & Feedback | 5 | 5 | 0 | Audio math unit-tested; audible speaker & TTS playback remains `UNVERIFIED (headless-blocked)` (hard-capped at 5). |
+| 5 | Performance | 9 | 9 | 0 | `145 ms` Vite build, `4.0 ms` SVG QR generation, `110.8 ms` for all 22 unit & torture tests, `0` console errors. |
+| 6 | Code & Asset Health | 10 | 10 | 0 | Clean modular architecture (`geo.js`, `tiles.js`, `share.js`, `qr.js`, `gpx.js`, `audio.js`, `ui.js`, `icons.js`), `22/22` tests passing, 1 tiny zero-dep MIT package (`qrcode-generator`). |
+| 7 | Resilience & Data Safety | 10 | 10 | 0 | Verified `LocusDB` v3->v4 migration, QR density cap (`1800` chars), Undo recovery on saved courses, runs, caches, and route optimization, SW `v8`. |
+| 8 | Accessibility | 9 | 9 | 0 | Dynamic `aria-label` on Tour/Race buttons, `role="img"` on QR SVG, `role="tablist"`/`role="tab"`, WCAG focus trap, reduced-motion support. |
+| 9 | Identity | 10 | 10 | 0 | Unmistakable offline-first outdoor instrument spanning Races, Guided Audio Tours, QR distribution, and Local Course Library. |
+| 10 | Signature Wow | 10 | 10 | 0 | Holding up an offline-generated SVG QR code at a trailhead so friends scan and launch your Guided Audio Tour or Race with zero server! |
+
+### Next Run Targets & Bold Bets
+1. **Real-Hardware Audio, TTS & Capacitor Native Android/iOS QC:** Verify WebAudio chimes, sonar, offline `speechSynthesis`, iOS compass permission, and build/QC the native Android APK (`npx cap sync android && ./gradlew assembleDebug`, currently `UNVERIFIED (missing toolchain)`).
+2. **Bold Lateral Bet — Built-In Camera QR Scanner (Import Course by Scanning QR):** Pair our Pass 14 QR Code generator with an offline in-app QR scanner (`BarcodeDetector` API with clean fallback) so players can scan a friend's trailhead QR code directly inside Cache Dash.
+3. **Bold Vertical Bet — Extract `src/map.js` + Course Elevation/Stats Summary Card:** Separate Leaflet map/overlay/marker management out of `src/main.js` into `src/map.js` and add a pre-race Course Stats readout (total sequential route length, estimated walk/jog time, and bounding area).

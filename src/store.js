@@ -59,6 +59,7 @@ export const state = {
   version: '1.0',
   caches: [],
   runs: [],
+  courses: [],
   settings: createDefaultSettings()
 };
 
@@ -66,7 +67,8 @@ const DB_NAME = 'LocusDB';
 const STORE_NAME = 'caches';
 const SETTINGS_STORE = 'settings';
 const RUNS_STORE = 'runs';
-const DB_VERSION = 3;
+const COURSES_STORE = 'courses';
+const DB_VERSION = 4;
 
 let dbPromise = null;
 
@@ -130,6 +132,9 @@ function getDB() {
       }
       if (!db.objectStoreNames.contains(RUNS_STORE)) {
         db.createObjectStore(RUNS_STORE, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(COURSES_STORE)) {
+        db.createObjectStore(COURSES_STORE, { keyPath: 'id' });
       }
     };
 
@@ -278,6 +283,71 @@ export async function deleteRunRecord(id) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(RUNS_STORE, 'readwrite');
     const store = tx.objectStore(RUNS_STORE);
+    const request = store.delete(id);
+    request.onsuccess = () => resolve(id);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+// --- Local Multi-Course Library Persistence ---
+export function createCourseSnapshot(caches, settings) {
+  const cleanCaches = (Array.isArray(caches) ? caches : []).map(({ checkedInTime, pointsAwarded, ...rest }) => ({
+    ...rest
+  }));
+  const now = Date.now();
+  return {
+    id: `COURSE_${now}`,
+    name: String(settings?.narrativeGoal || 'Untitled Course').trim() || 'Untitled Course',
+    savedAt: now,
+    caches: cleanCaches,
+    settings: {
+      narrativeGoal: settings?.narrativeGoal || 'Untitled Course',
+      narrativeStory: settings?.narrativeStory || '',
+      playMode: settings?.playMode === 'tour' ? 'tour' : 'race',
+      isSequential: Boolean(settings?.isSequential),
+      targetTimeMinutes: Number(settings?.targetTimeMinutes) || 0,
+      triggerRadiusFt: Number(settings?.triggerRadiusFt) || 75
+    }
+  };
+}
+
+export async function loadSavedCourses() {
+  const db = await getDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(COURSES_STORE, 'readonly');
+    const store = tx.objectStore(COURSES_STORE);
+    const request = store.getAll();
+    request.onsuccess = () => {
+      state.courses = (request.result || []).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+      resolve(state.courses);
+    };
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export async function saveCourseToLibrary(courseObj) {
+  const db = await getDB();
+  const idx = state.courses.findIndex((c) => c.id === courseObj.id);
+  if (idx >= 0) state.courses[idx] = courseObj;
+  else state.courses.unshift(courseObj);
+  state.courses.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(COURSES_STORE, 'readwrite');
+    const store = tx.objectStore(COURSES_STORE);
+    const request = store.put(courseObj);
+    request.onsuccess = () => resolve(courseObj);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export async function deleteSavedCourse(id) {
+  const db = await getDB();
+  state.courses = state.courses.filter((c) => c.id !== id);
+
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(COURSES_STORE, 'readwrite');
+    const store = tx.objectStore(COURSES_STORE);
     const request = store.delete(id);
     request.onsuccess = () => resolve(id);
     request.onerror = () => reject(request.error);

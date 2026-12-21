@@ -1526,7 +1526,7 @@ body.designer-open #pre-game-dock {
 
 .roster-tab-bar {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 6px;
   background: var(--surface-subtle);
   padding: 4px;

@@ -9,6 +9,10 @@ import {
   loadRunHistory,
   saveRunRecord,
   deleteRunRecord,
+  createCourseSnapshot,
+  loadSavedCourses,
+  saveCourseToLibrary,
+  deleteSavedCourse,
   state,
   loadSettings,
   saveSettings,
@@ -454,6 +458,7 @@ async function initMap() {
     await loadSettings();
     await loadAllCaches();
     await loadRunHistory();
+    await loadSavedCourses();
 
     applyTheme(state.settings.theme);
     applyMapStyle(state.settings.mapStyle || 'street', false);
@@ -1647,6 +1652,109 @@ function renderRunHistory(container, subtitle) {
   });
 }
 
+function renderSavedCourses(container, subtitle) {
+  const courses = state.courses || [];
+  if (subtitle) {
+    subtitle.textContent = `${courses.length} saved ${courses.length === 1 ? 'course' : 'courses'} on this device`;
+  }
+
+  const saveBarHtml = `
+    <div style="margin-bottom:10px;">
+      <button type="button" id="btn-save-course-library" class="btn-primary btn-emerald" style="width:100%;">
+        + Save Current Course (${state.caches.length} ${state.caches.length === 1 ? 'cache' : 'caches'})
+      </button>
+    </div>`;
+
+  if (courses.length === 0) {
+    container.innerHTML = `${saveBarHtml}
+      <div class="empty-state">
+        <h3>Your Course Library is Empty</h3>
+        <p>Save your current course here to switch between favorite trails, tours, and sprints in one tap.</p>
+      </div>`;
+  } else {
+    container.innerHTML =
+      saveBarHtml +
+      courses
+        .map((course) => {
+          const safeName = escapeHtml(course.name || 'Untitled Course');
+          const count = course.caches?.length || 0;
+          const dateStr = course.savedAt
+            ? new Date(course.savedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+            : '';
+          const modeLabel = course.settings?.playMode === 'tour' ? 'Guided Tour' : 'Race';
+          const seqLabel = course.settings?.isSequential ? 'Sequential' : 'Free Roam';
+          return `
+            <div class="history-card">
+              <div class="history-card-top">
+                <div>
+                  <div class="history-card-title">${safeName}</div>
+                  <div class="history-card-date">${dateStr} · ${count} ${count === 1 ? 'cache' : 'caches'}</div>
+                </div>
+                <div class="history-card-actions">
+                  <button type="button" class="chip-btn" data-course-load="${course.id}" aria-label="Load course ${safeName}">Load</button>
+                  <button type="button" class="roster-icon-btn" data-course-delete="${course.id}" title="Delete saved course" aria-label="Delete course ${safeName}">×</button>
+                </div>
+              </div>
+              <div class="history-card-stats">
+                <span class="meta-chip">${modeLabel}</span>
+                <span class="meta-chip">${seqLabel}</span>
+              </div>
+            </div>`;
+        })
+        .join('');
+  }
+
+  document.getElementById('btn-save-course-library')?.addEventListener('click', async () => {
+    if (state.caches.length === 0) {
+      showToast('Add or scatter caches before saving a course.', 'warning');
+      return;
+    }
+    const snapshot = createCourseSnapshot(state.caches, state.settings);
+    await saveCourseToLibrary(snapshot);
+    renderRoster();
+    showToast(`Saved "${snapshot.name}" to library!`, 'success', 2400);
+  });
+
+  container.querySelectorAll('[data-course-load]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const target = (state.courses || []).find((c) => c.id === btn.dataset.courseLoad);
+      if (!target) return;
+      await stopGameLoop();
+      await deleteAllCaches();
+      for (const c of target.caches || []) {
+        await saveCache({ ...c });
+      }
+      await saveSettings({
+        ...target.settings,
+        game: { ...createDefaultSettings().game }
+      });
+      closeAllDrawers(false);
+      renderAllSavedPins();
+      updateMissionHeader();
+      fitAllCachesOnMap(true);
+      showToast(`Loaded "${target.name}"!`, 'success', 2600);
+    });
+  });
+
+  container.querySelectorAll('[data-course-delete]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const target = (state.courses || []).find((c) => c.id === btn.dataset.courseDelete);
+      if (!target) return;
+      const snapshot = { ...target };
+      await deleteSavedCourse(snapshot.id);
+      renderRoster();
+      showToast(`Removed "${snapshot.name}"`, 'info', 5500, {
+        label: 'Undo',
+        onClick: async () => {
+          await saveCourseToLibrary(snapshot);
+          renderRoster();
+          showToast(`Restored "${snapshot.name}"`, 'success', 2000);
+        }
+      });
+    });
+  });
+}
+
 function renderRoster() {
   const container = document.getElementById('scoreboard-content');
   const subtitle = document.getElementById('roster-subtitle');
@@ -1659,6 +1767,12 @@ function renderRoster() {
     btn.classList.toggle('active', isAct);
     btn.setAttribute('aria-selected', String(isAct));
   });
+
+  if (rosterActiveTab === 'courses') {
+    if (cachesControls) cachesControls.hidden = true;
+    renderSavedCourses(container, subtitle);
+    return;
+  }
 
   if (rosterActiveTab === 'history') {
     if (cachesControls) cachesControls.hidden = true;

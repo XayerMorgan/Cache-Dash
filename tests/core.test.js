@@ -21,7 +21,7 @@ import { escapeHtml } from '../src/ui.js';
 import { latLngToTileXY, computeCourseTileUrls } from '../src/tiles.js';
 import { encodeCourseToShareToken, decodeCourseFromShareToken, buildShareCourseUrl } from '../src/share.js';
 import { generateQrSvg, MAX_QR_TEXT_LENGTH } from '../src/qr.js';
-import { crc32, mergeSettings, createDefaultSettings, generateExportData, state } from '../src/store.js';
+import { crc32, mergeSettings, createDefaultSettings, generateExportData, createCourseSnapshot, state } from '../src/store.js';
 import { generateRandomCaches } from '../src/random_caches.js';
 
 test('calculateDistanceMiles computes accurate Haversine distances', () => {
@@ -434,4 +434,16 @@ test('generateQrSvg renders valid inline SVG QR code and safely rejects empty/ov
 
   assert.equal(generateQrSvg(''), null);
   assert.equal(generateQrSvg('x'.repeat(MAX_QR_TEXT_LENGTH + 1)), null);
+});
+
+test('createCourseSnapshot strips run check-in state and preserves tour/sequential rules', () => {
+  const snap = createCourseSnapshot(
+    [{ id: 'c1', name: 'Stop 1', lat: 29.89, lng: -98.0, checkedInTime: 99999, pointsAwarded: 30 }],
+    { narrativeGoal: 'Historic Walk', playMode: 'tour', isSequential: true, targetTimeMinutes: 0, triggerRadiusFt: 60 }
+  );
+  assert.equal(snap.name, 'Historic Walk');
+  assert.equal(snap.settings.playMode, 'tour');
+  assert.equal(snap.settings.isSequential, true);
+  assert.equal(snap.caches[0].checkedInTime, undefined);
+  assert.equal(snap.caches[0].pointsAwarded, undefined);
 });
