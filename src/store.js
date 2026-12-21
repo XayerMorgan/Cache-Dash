@@ -12,6 +12,7 @@ export const DEFAULT_SETTINGS = {
   narrativeStory: '',
   targetTimeMinutes: 0,
   triggerRadiusFt: 75, // Unified default: 75 feet
+  playMode: 'race', // 'race' | 'tour' (Guided Audio Tour)
   isSequential: false,
   game: {
     isActive: false,

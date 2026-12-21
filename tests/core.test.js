@@ -371,6 +371,7 @@ test('shareable course link codec round-trips Unicode courses and rejects tamper
       narrativeGoal: '🌲 Creek & Trail Sprint!',
       narrativeStory: 'Find all 2 checkpoints.',
       isSequential: true,
+      playMode: 'tour',
       targetTimeMinutes: 15,
       triggerRadiusFt: 60
     },
@@ -386,6 +387,7 @@ test('shareable course link codec round-trips Unicode courses and rejects tamper
   const decoded = decodeCourseFromShareToken(token);
   assert.equal(decoded.settings.narrativeGoal, '🌲 Creek & Trail Sprint!');
   assert.equal(decoded.settings.isSequential, true);
+  assert.equal(decoded.settings.playMode, 'tour');
   assert.equal(decoded.settings.targetTimeMinutes, 15);
   assert.equal(decoded.settings.triggerRadiusFt, 60);
   assert.equal(decoded.caches.length, 2);

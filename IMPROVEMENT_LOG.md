@@ -458,3 +458,16 @@
 1. **Real-Hardware Audio, Haptics & Capacitor Android/iOS Native Build:** Verify speaker audio/sonar/TTS and iOS compass on physical hardware; build & QC native Android APK (`npx cap sync android && ./gradlew assembleDebug`, currently `UNVERIFIED (missing toolchain)`).
 2. **Bold Lateral Bet — Offline QR Code Generator for Shareable Course Links:** Render a crisp inline SVG QR code right inside the Export modal alongside `Copy Shareable Link` so a race organizer at a trailhead can hold up their phone and let 10 friends scan the course instantly with zero cell signal!
 3. **Bold Vertical Bet — Live Course Elevation & Terrain Profile (or Offline Guided Audio Tour Mode):** Add a non-racing **Guided Tour Mode** (from `IDEAS.md`) where arriving at a waypoint automatically opens rich story/historical narration with local TTS playback and photo-free chapter progress.
+
+
+---
+
+## Pass 13 (Run 5, Anchor `cd353f3`, `v1.5.1`): Offline Guided Audio Tour Mode (2026-12-20)
+
+### Six-Seat Critique & Hypotheses
+1. **Bold Vertical Leap (Guided Audio Tour Mode):** Adding `playMode: 'race' | 'tour'` in Settings + `src/share.js` transforms Cache Dash from a race-only timer into a calm, interactive walking museum/park audio tour: hides points/combos/Hunter stress, updates HUD & labels (`Stops`, `Guided Tour`, `Tour`, `End Tour`), and opens a **Waypoint Story Card** (`Stop X of N`) with **🔊 Read Aloud** and **Next Stop →** upon arrival.
+
+### Verification Evidence
+- **Unit Tests:** `20/20` passing in `131.1 ms` (verified `playMode: 'tour'` round-trips through `encodeCourseToShareToken` / `decodeCourseFromShareToken`).
+- **Production Build:** `vite build` passes in `187 ms` (`geocache@1.5.1`), `0` console errors.
+- **Live Browser (`1280x800`):** Switched to `Tour` in Settings -> header showed `12 Stops · Guided Tour · Seq · 15m Limit` (points hidden), Active HUD showed `Guided Tour` & `End Tour`, arriving at Stop #1 opened `"Stop 1 of 12: Fountain Node"` Waypoint Story Card with `🔊 Read Aloud` and `Next Stop →` (`step_265_shot_1.png`).

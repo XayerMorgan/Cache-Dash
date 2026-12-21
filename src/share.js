@@ -47,6 +47,7 @@ export function encodeCourseToShareToken({ caches = [], settings = {} } = {}) {
     g: String(settings.narrativeGoal || 'Shared Cache Dash Course').slice(0, 120),
     s: String(settings.narrativeStory || '').slice(0, 400),
     q: settings.isSequential ? 1 : 0,
+    m: settings.playMode === 'tour' ? 1 : 0,
     t: Math.max(0, Math.round(Number(settings.targetTimeMinutes || 0))),
     r: Math.max(15, Math.min(300, Math.round(Number(settings.triggerRadiusFt || 75)))),
     c: validCaches
@@ -109,6 +110,7 @@ export function decodeCourseFromShareToken(token) {
       narrativeGoal: String(parsed.g || 'Shared Cache Dash Course'),
       narrativeStory: String(parsed.s || ''),
       isSequential: Boolean(parsed.q),
+      playMode: parsed.m ? 'tour' : 'race',
       targetTimeMinutes: Math.max(0, Math.round(Number(parsed.t || 0))),
       triggerRadiusFt: Math.max(15, Math.min(300, Math.round(Number(parsed.r || 75))))
     }

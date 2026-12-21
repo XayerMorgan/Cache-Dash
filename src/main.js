@@ -328,6 +328,8 @@ function getTotalPossibleScore() {
   }, 0);
 }
 
+const isTourMode = () => state.settings.playMode === 'tour';
+
 function updateMissionHeader() {
   const count = state.caches.length;
   const totalPts = state.caches.reduce((s, c) => s + (c.points !== undefined ? c.points : 10), 0);
@@ -335,18 +337,32 @@ function updateMissionHeader() {
   const story = (state.settings.narrativeStory || '').trim();
   const targetMins = state.settings.targetTimeMinutes || 0;
   const adv = state.settings.game?.adversary;
+  const tour = isTourMode();
 
   const titleEl = document.getElementById('narrative-text');
   if (titleEl) titleEl.textContent = goal;
 
   const countChip = document.getElementById('meta-cache-count');
-  if (countChip) countChip.textContent = `${count} ${count === 1 ? 'Cache' : 'Caches'}`;
+  if (countChip) countChip.textContent = `${count} ${count === 1 ? (tour ? 'Stop' : 'Cache') : (tour ? 'Stops' : 'Caches')}`;
 
   const ptsChip = document.getElementById('meta-points-total');
-  if (ptsChip) ptsChip.textContent = `${totalPts} pts`;
+  if (ptsChip) {
+    ptsChip.hidden = tour;
+    ptsChip.textContent = `${totalPts} pts`;
+  }
 
   const modeChip = document.getElementById('meta-mode-chip');
-  if (modeChip) modeChip.textContent = state.settings.isSequential ? 'Sequential' : 'Free Roam';
+  if (modeChip) {
+    modeChip.textContent = tour
+      ? (state.settings.isSequential ? 'Guided Tour · Seq' : 'Guided Tour')
+      : (state.settings.isSequential ? 'Sequential' : 'Free Roam');
+  }
+
+  const playLabel = document.querySelector('#btn-play-game span');
+  if (playLabel) playLabel.textContent = tour ? 'Tour' : 'Start';
+
+  const stopLabel = document.querySelector('#btn-stop-game span');
+  if (stopLabel) stopLabel.textContent = tour ? 'End Tour' : 'Stop Race';
 
   const timerChip = document.getElementById('meta-timer-chip');
   if (timerChip) timerChip.textContent = targetMins > 0 ? `${targetMins}m Limit` : 'Open Timer';
@@ -872,11 +888,11 @@ async function startGameLoop(isResume = false) {
       }
     }
 
-    // Live Combo Countdown Pill
+    // Live Combo Countdown Pill (Race Mode only)
     const comboBadge = document.getElementById('game-combo-badge');
     const lastTime = state.settings.game.lastCheckinTime;
     if (comboBadge) {
-      if (lastTime) {
+      if (!isTourMode() && lastTime) {
         const elapsed = Math.floor((now - lastTime) / 1000);
         if (elapsed <= 45) {
           comboBadge.hidden = false;
@@ -892,8 +908,8 @@ async function startGameLoop(isResume = false) {
       }
     }
 
-    // Step Adversary Hunter Physics
-    if (state.settings.game?.adversary?.isActive && state.settings.game.adversary.speedLevel > 0) {
+    // Step Adversary Hunter Physics (Race Mode only)
+    if (!isTourMode() && state.settings.game?.adversary?.isActive && state.settings.game.adversary.speedLevel > 0) {
       stepAdversary();
       updateDistanceBadge();
     }
@@ -968,12 +984,16 @@ export function updateDistanceBadge() {
 
   const securedCount = state.caches.filter((c) => c.checkedInTime).length;
   if (progressPillEl) progressPillEl.textContent = `${securedCount} / ${state.caches.length}`;
-  if (scoreBadgeEl) scoreBadgeEl.textContent = `${state.settings.game?.score || 0} / ${getTotalPossibleScore()} pts`;
+  if (scoreBadgeEl) {
+    scoreBadgeEl.textContent = isTourMode()
+      ? 'Guided Tour'
+      : `${state.settings.game?.score || 0} / ${getTotalPossibleScore()} pts`;
+  }
 
   // --- Adversary HUD & Proximity Alarm ---
   if (advBadge) {
     const advCfg = state.settings.game?.adversary;
-    if (gameActive && advCfg?.isActive && advCfg.speedLevel > 0) {
+    if (gameActive && !isTourMode() && advCfg?.isActive && advCfg.speedLevel > 0) {
       advBadge.hidden = false;
       const names = { 1: 'Stalker', 2: 'Hunter', 3: 'Slayer' };
       let label = names[advCfg.speedLevel] || 'Hunter';
@@ -1829,6 +1849,10 @@ function renderRoster() {
 
 // --- Settings Drawer Sync ---
 function syncSettingsUI() {
+  const mode = isTourMode() ? 'tour' : 'race';
+  document.querySelectorAll('[data-playmode-choice]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.playmodeChoice === mode);
+  });
   document.getElementById('toggle-sequence').checked = !!state.settings.isSequential;
   document.getElementById('toggle-sound').checked = state.settings.soundEnabled !== false;
   const volPct = Math.round(getMasterVolume() * 100);
@@ -2171,11 +2195,14 @@ window.actionCheckIn = async (id) => {
     const ptsPerMin = (newScore / (elapsedTotal / 60)).toFixed(1);
     const distanceMiles = state.settings.game?.distanceMiles || 0;
     const distLabel = formatDistance(distanceMiles);
-    const pbResult = recordCoursePersonalBest({
-      score: newScore,
-      elapsedSeconds: elapsedTotal,
-      distanceMiles
-    });
+    const tour = isTourMode();
+    const pbResult = tour
+      ? { isNewBest: false, record: null }
+      : recordCoursePersonalBest({
+          score: newScore,
+          elapsedSeconds: elapsedTotal,
+          distanceMiles
+        });
 
     const trailSnapshot = runTrailPoints.map((pt) => [...pt]);
     const waypointsSnapshot = state.caches.map((c) => ({
@@ -2186,13 +2213,14 @@ window.actionCheckIn = async (id) => {
     }));
     const runRecord = {
       id: `RUN_${now}`,
-      goal: state.settings.narrativeGoal || 'Cache Dash Run',
+      goal: state.settings.narrativeGoal || (tour ? 'Guided Audio Tour' : 'Cache Dash Run'),
       score: newScore,
       elapsedSeconds: elapsedTotal,
       distanceMiles,
       bestCombo,
       cacheCount: state.caches.length,
       isNewBest: pbResult.isNewBest,
+      playMode: tour ? 'tour' : 'race',
       completedAt: now,
       trail: trailSnapshot,
       waypoints: waypointsSnapshot
@@ -2203,36 +2231,53 @@ window.actionCheckIn = async (id) => {
     await stopGameLoop();
     playVictoryFanfare();
     speakLocal(
-      `Course complete! ${pbResult.isNewBest ? 'New personal best! ' : ''}Final score ${newScore} points in ${timeLabel}.`
+      tour
+        ? `Tour complete! You visited all ${state.caches.length} stops in ${timeLabel}.`
+        : `Course complete! ${pbResult.isNewBest ? 'New personal best! ' : ''}Final score ${newScore} points in ${timeLabel}.`
     );
 
-    const summaryText = `I conquered "${state.settings.narrativeGoal || 'Cache Dash'}" in Cache Dash!${pbResult.isNewBest ? ' (NEW PERSONAL BEST)' : ''}\nScore: ${newScore} pts\nTime: ${timeLabel}\nDistance: ${distLabel}\nPace: ${ptsPerMin} pts/min\nBest Combo: ${bestCombo}x`;
+    const summaryText = tour
+      ? `I completed the "${state.settings.narrativeGoal || 'Guided Tour'}" walking tour in Cache Dash!\nStops: ${state.caches.length}\nTime: ${timeLabel}\nDistance: ${distLabel}`
+      : `I conquered "${state.settings.narrativeGoal || 'Cache Dash'}" in Cache Dash!${pbResult.isNewBest ? ' (NEW PERSONAL BEST)' : ''}\nScore: ${newScore} pts\nTime: ${timeLabel}\nDistance: ${distLabel}\nPace: ${ptsPerMin} pts/min\nBest Combo: ${bestCombo}x`;
     window._lastVictoryShareText = summaryText;
 
     const pbBannerHtml = pbResult.isNewBest
       ? `<div class="victory-pb-banner">★ NEW PERSONAL BEST!</div>`
       : '';
 
+    const statsGridHtml = tour
+      ? `
+        <div class="victory-grid">
+          <div class="victory-stat"><span class="victory-stat-value">${state.caches.length}</span><span class="victory-stat-label">Stops Visited</span></div>
+          <div class="victory-stat"><span class="victory-stat-value">${timeLabel}</span><span class="victory-stat-label">Walk Time</span></div>
+          <div class="victory-stat"><span class="victory-stat-value">${distLabel}</span><span class="victory-stat-label">Distance</span></div>
+          <div class="victory-stat"><span class="victory-stat-value">Tour</span><span class="victory-stat-label">Mode</span></div>
+        </div>`
+      : `
+        <div class="victory-grid">
+          <div class="victory-stat"><span class="victory-stat-value">${newScore}</span><span class="victory-stat-label">Final Score</span></div>
+          <div class="victory-stat"><span class="victory-stat-value">${timeLabel}</span><span class="victory-stat-label">Total Time</span></div>
+          <div class="victory-stat"><span class="victory-stat-value">${distLabel}</span><span class="victory-stat-label">Distance</span></div>
+          <div class="victory-stat"><span class="victory-stat-value">${bestCombo}x</span><span class="victory-stat-label">Peak Combo</span></div>
+        </div>`;
+
     setTimeout(() => {
       showCustomModal(
-        'Course Complete!',
-        `You secured all <strong>${state.caches.length}</strong> ${state.caches.length === 1 ? 'cache' : 'caches'} in <strong>${escapeHtml(state.settings.narrativeGoal)}</strong>.`,
+        tour ? 'Tour Complete!' : 'Course Complete!',
+        tour
+          ? `You visited all <strong>${state.caches.length}</strong> ${state.caches.length === 1 ? 'stop' : 'stops'} on <strong>${escapeHtml(state.settings.narrativeGoal)}</strong>.`
+          : `You secured all <strong>${state.caches.length}</strong> ${state.caches.length === 1 ? 'cache' : 'caches'} in <strong>${escapeHtml(state.settings.narrativeGoal)}</strong>.`,
         {
           hideDefaultButtons: true,
           htmlContent: `
             ${pbBannerHtml}
-            <div class="victory-grid">
-              <div class="victory-stat"><span class="victory-stat-value">${newScore}</span><span class="victory-stat-label">Final Score</span></div>
-              <div class="victory-stat"><span class="victory-stat-value">${timeLabel}</span><span class="victory-stat-label">Total Time</span></div>
-              <div class="victory-stat"><span class="victory-stat-value">${distLabel}</span><span class="victory-stat-label">Distance</span></div>
-              <div class="victory-stat"><span class="victory-stat-value">${bestCombo}x</span><span class="victory-stat-label">Peak Combo</span></div>
-            </div>
+            ${statsGridHtml}
             <div style="display:flex; flex-direction:column; gap:8px; margin-top:12px;">
               <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
                 <button type="button" onclick="window.actionShareResults()" class="btn-amber">Share Results</button>
                 <button type="button" onclick="window.actionDownloadRunGpx('${runRecord.id}')" class="btn-primary">Export GPX</button>
               </div>
-              <button type="button" onclick="window.actionPlayAgain()" class="btn-primary btn-emerald">Play Again</button>
+              <button type="button" onclick="window.actionPlayAgain()" class="btn-primary btn-emerald">${tour ? 'Restart Tour' : 'Play Again'}</button>
               <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
                 <button type="button" onclick="window.actionLoadNewMap()" class="btn-secondary">Import Map</button>
                 <button type="button" onclick="window.actionExitToMap()" class="btn-secondary">Back to Map</button>
@@ -2247,8 +2292,12 @@ window.actionCheckIn = async (id) => {
 
   // Announce capture & auto-chain to next target (respects Sequential Mode)
   const comboNote = combo > 1 ? ` (${combo}x combo!)` : '';
-  showToast(`Secured "${cache.name}" +${points} pts${comboNote}`, 'success', 2600);
-  speakLocal(`Secured ${cache.name}. ${cache.desc || ''}`);
+  if (!isTourMode()) {
+    showToast(`Secured "${cache.name}" +${points} pts${comboNote}`, 'success', 2600);
+  } else {
+    showToast(`Arrived at Stop ${checkedInCount} of ${state.caches.length}: ${cache.name}`, 'success', 2600);
+  }
+  speakLocal(isTourMode() ? `${cache.name}. ${cache.desc || ''}` : `Secured ${cache.name}. ${cache.desc || ''}`);
 
   const nextId = pickNextTargetId();
   if (nextId) {
@@ -2263,6 +2312,39 @@ window.actionCheckIn = async (id) => {
   renderAllSavedPins();
   updateDistanceBadge();
   updateActiveOverlayLines();
+
+  // In Guided Audio Tour Mode, open a Waypoint Story Card with Read Aloud + Next Stop
+  if (isTourMode()) {
+    const storyBody = (cache.desc || '').trim() || 'Take a moment to explore this waypoint before continuing to the next stop.';
+    window._activeTourSpeech = `${cache.name}. ${storyBody}`;
+    showCustomModal(
+      `Stop ${checkedInCount} of ${state.caches.length}: ${cache.name || 'Waypoint'}`,
+      `<p style="white-space:pre-line; line-height:1.55;">${escapeHtml(storyBody)}</p>`,
+      {
+        hideDefaultButtons: true,
+        htmlContent: `
+          <div style="display:flex; gap:10px; margin-top:16px;">
+            <button type="button" onclick="window.actionReadTourStop()" class="btn-secondary" style="flex:1;">🔊 Read Aloud</button>
+            <button type="button" onclick="window.actionExitToMap()" class="btn-primary btn-emerald" style="flex:1.3;">Next Stop →</button>
+          </div>`
+      }
+    );
+  }
+};
+
+window.actionReadTourStop = () => {
+  const text = window._activeTourSpeech || '';
+  if (!text || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    showToast('Offline device voice is unavailable in this browser.', 'warning');
+    return;
+  }
+  try {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.rate = 1.0;
+    window.speechSynthesis.speak(utter);
+    showToast('Reading stop aloud…', 'info', 1800);
+  } catch (_) {}
 };
 
 window.actionPlayAgain = async () => {
@@ -2860,6 +2942,23 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   // Settings Controls
+  document.querySelectorAll('[data-playmode-choice]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const playMode = btn.dataset.playmodeChoice === 'tour' ? 'tour' : 'race';
+      await saveSettings({ playMode });
+      document.querySelectorAll('[data-playmode-choice]').forEach((b) =>
+        b.classList.toggle('active', b.dataset.playmodeChoice === playMode)
+      );
+      updateMissionHeader();
+      updateDistanceBadge();
+      showToast(
+        playMode === 'tour' ? 'Guided Audio Tour Mode enabled' : 'Classic Race Mode enabled',
+        'info',
+        2000
+      );
+    });
+  });
+
   document.getElementById('toggle-sequence')?.addEventListener('change', async (e) => {
     await saveSettings({ isSequential: e.target.checked });
     // Ensure every cache has a unique sequence number when enabling sequential mode
