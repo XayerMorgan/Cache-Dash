@@ -18,6 +18,7 @@ Every cache has a custom point value. Fast captures chain into live score multip
 - **Base Points:** Standard capture value.
 - **2x Combo:** Captured within **90 seconds** of the previous cache.
 - **3x Combo:** Captured within **45 seconds** of the previous cache.
+- **5x Hot Drops:** Time-limited 3-minute golden bonus beacons (`+50 pts`) that can spawn nearby during active races (toggleable in **Rules & Settings**).
 
 ### Guided Audio Tour Mode
 Switch **Activity Mode** to **Tour** inside **Rules & Settings** to hide points, combos, and timers. Arriving at each stop opens a **Waypoint Story Card** with an offline **Read Aloud** button and **Next Stop** progression.
@@ -32,7 +33,7 @@ Enable **Enforce Sequential Order** inside **Rules & Settings** to turn your map
 ### Sharing, QR Codes & Saved Course Library
 - Tap the **Export** button in the top bar to scan/download an offline **QR Code**, **Copy Shareable Link (Zero-Server)** (`#course=...`), or save a checksum-verified `.gcache` file.
 - Open **Roster → Saved** to save your current course to your local **Course Library** and switch between multiple courses in one tap.
-- Tap **Import** (or **drag and drop** a file onto the map) to load any `.gcache`, open `.json`, or standard **`.gpx` 1.1** waypoint/route/track file. Cache Dash restores the mission title, story, sequential rules, and frames the map automatically.
+- Tap **Import** (or **drag and drop** a file onto the map) to open the **Import Course** hub: pick any `.gcache` / `.json` / `.gpx` file, paste a friend's `#course=...` share link, or scan a QR code on supported browsers. Cache Dash restores the mission title, story, sequential rules, and frames the map automatically.
 
 ### Map Styles, Themes & Offline Map Pack
 - Use the right-hand rail to cycle between **Street**, **Satellite**, and **Topographic** maps, toggle **Follow Location**, or **Fit All Caches**.

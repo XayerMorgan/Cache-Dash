@@ -46,7 +46,12 @@ import {
 } from './geo.js';
 import { CACHE_ICONS } from './icons.js';
 import { computeCourseTileUrls, precacheTiles } from './tiles.js';
-import { encodeCourseToShareToken, decodeCourseFromShareToken, buildShareCourseUrl } from './share.js';
+import {
+  encodeCourseToShareToken,
+  decodeCourseFromShareToken,
+  buildShareCourseUrl,
+  extractShareTokenFromInput
+} from './share.js';
 import { generateQrSvg } from './qr.js';
 
 export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.4.0';
@@ -976,11 +981,6 @@ async function startGameLoop(isResume = false) {
   renderAllSavedPins();
   updateDistanceBadge();
   updateActiveOverlayLines();
-
-  // Trigger a nearby 5x Hot Drop after the first capture in Race Mode
-  if (!isTourMode() && checkedInCount === 1) {
-    maybeSpawnHotDrop();
-  }
   scheduleSonarPing();
 
   if (gameTimerInterval) clearInterval(gameTimerInterval);
@@ -2874,9 +2874,115 @@ document.addEventListener('DOMContentLoaded', async () => {
     );
   });
 
-  document.getElementById('btn-import-map')?.addEventListener('click', () => {
-    document.getElementById('locus-file-import')?.click();
+  document.getElementById('btn-import-map')?.addEventListener('click', async () => {
+    const canScanQr = typeof window !== 'undefined' && 'BarcodeDetector' in window && !!navigator.mediaDevices?.getUserMedia;
+    await showCustomModal(
+      'Import Course',
+      'Load a .gcache or .gpx file, paste a friend’s zero-server share link, or scan a QR code.',
+      {
+        hideDefaultButtons: true,
+        htmlContent: `
+          <div style="display:flex; flex-direction:column; gap:10px; margin-top:8px;">
+            <button type="button" onclick="window.actionLoadNewMap()" class="btn-primary">Choose .gcache / .gpx File</button>
+            <div style="display:flex; flex-direction:column; gap:6px; padding:12px; border-radius:14px; background:var(--surface-subtle); border:1px solid var(--border-subtle);">
+              <label for="import-share-link-input" style="font-size:0.8rem; font-weight:700; color:var(--text-secondary);">Paste Share Link or Course Code</label>
+              <div style="display:flex; gap:6px;">
+                <input type="text" id="import-share-link-input" placeholder="https://…/#course=…" style="flex:1; min-width:0;" />
+                <button type="button" onclick="window.actionImportPastedLink()" class="btn-primary btn-emerald" style="padding:0 14px; flex-shrink:0;">Load</button>
+              </div>
+            </div>
+            ${canScanQr ? `<button type="button" onclick="window.actionScanCourseQr()" class="btn-secondary">📷 Scan Course QR Code</button>` : ''}
+            <div id="qr-scanner-wrap" hidden style="display:flex; flex-direction:column; gap:8px;">
+              <video id="qr-scanner-video" playsinline muted style="width:100%; max-height:220px; border-radius:12px; background:#0f172a; object-fit:cover;"></video>
+              <button type="button" onclick="window.actionStopQrScan()" class="btn-secondary">Stop Camera</button>
+            </div>
+          </div>`
+      }
+    );
+    window.actionStopQrScan();
   });
+
+  let qrScanStream = null;
+  let qrScanRaf = null;
+
+  window.actionStopQrScan = () => {
+    if (qrScanRaf) {
+      cancelAnimationFrame(qrScanRaf);
+      qrScanRaf = null;
+    }
+    if (qrScanStream) {
+      qrScanStream.getTracks().forEach((t) => t.stop());
+      qrScanStream = null;
+    }
+    const wrap = document.getElementById('qr-scanner-wrap');
+    if (wrap) wrap.hidden = true;
+  };
+
+  window.actionImportPastedLink = async () => {
+    const raw = document.getElementById('import-share-link-input')?.value || '';
+    const token = extractShareTokenFromInput(raw);
+    if (!token) {
+      showToast('Paste a share link or course code first.', 'warning');
+      return;
+    }
+    try {
+      const decoded = decodeCourseFromShareToken(token);
+      dismissActiveModal();
+      await stopGameLoop();
+      await deleteAllCaches();
+      for (const c of decoded.caches) {
+        await saveCache(c);
+      }
+      await saveSettings({
+        ...decoded.settings,
+        game: { ...createDefaultSettings().game }
+      });
+      renderAllSavedPins();
+      updateMissionHeader();
+      fitAllCachesOnMap(true);
+      const count = decoded.caches.length;
+      showToast(`Loaded "${decoded.settings.narrativeGoal}" (${count} ${count === 1 ? 'cache' : 'caches'})!`, 'success', 3200);
+    } catch (err) {
+      showToast(`Invalid share link: ${err.message}`, 'error', 4000);
+    }
+  };
+
+  window.actionScanCourseQr = async () => {
+    if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) {
+      showToast('Use your phone camera app to scan any Cache Dash QR code!', 'info', 3400);
+      return;
+    }
+    try {
+      const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      const wrap = document.getElementById('qr-scanner-wrap');
+      const video = document.getElementById('qr-scanner-video');
+      if (!wrap || !video) return;
+
+      qrScanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      video.srcObject = qrScanStream;
+      await video.play();
+      wrap.hidden = false;
+
+      const scanLoop = async () => {
+        if (!qrScanStream) return;
+        try {
+          const codes = await detector.detect(video);
+          if (codes && codes.length > 0 && codes[0].rawValue) {
+            window.actionStopQrScan();
+            const inputEl = document.getElementById('import-share-link-input');
+            if (inputEl) inputEl.value = codes[0].rawValue;
+            await window.actionImportPastedLink();
+            return;
+          }
+        } catch (_) {}
+        qrScanRaf = requestAnimationFrame(scanLoop);
+      };
+      qrScanRaf = requestAnimationFrame(scanLoop);
+    } catch (err) {
+      window.actionStopQrScan();
+      showToast(`Camera unavailable: ${err.message}`, 'error', 3600);
+    }
+  };
 
   document.getElementById('btn-sync')?.addEventListener('click', async () => {
     if (state.caches.length === 0) {

@@ -71,6 +71,7 @@
 - **Pass 9 Lesson:** Syncing `README.md`, `FAQ.md`, `public/sw.js`, and `dist/` in the final pass prevents documentation drift and stale PWA shells from lagging behind shipped code. **New Playbook Rule:** Every run's final pass must verify `README.md`, in-app `FAQ.md`, Service Worker cache version, and production `dist/` build in lockstep.
 - **Pass 10–12 Lesson:** Baking `package.json` version + `git rev-parse --short HEAD` into `vite.config.js` (`__APP_VERSION__` / `__GIT_SHA__`) and surfacing it in `#header-version-badge` + `#settings-version-footer` made visual QC against Git instant; pairing each expansive capability (`tiles.js`, `share.js`, `optimizeSequentialRoute`) with a bounded torture test caught edge cases before touching the DOM. **New Playbook Rule:** Always stamp compile-time semantic version + git SHA in the visible UI and bump `package.json` on every user-facing capability pass so QA can verify exact commits in screenshots and builds.
 - **Pass 13–15 Lesson:** Adding a non-modal `edit_file` target that appeared twice in `src/store.js` (`request.onsuccess = () => resolve(id);`) briefly duplicated exports until caught immediately by `npm test && npm run build`. **New Playbook Rule:** Always include the enclosing function signature or 2+ unique context lines in `edit_file` targets, and run `npm run build` *after* the final git commit so compile-time `__GIT_SHA__` in `dist/` matches `HEAD` exactly.
+- **Pass 16–18 Lesson:** In Pass 17, `edit_file` reported `Applied 11 edits (12 replacements)` — the extra 12th replacement injected `checkedInCount === 1` into `startGameLoop()`, caught immediately by live browser verification (`ReferenceError: checkedInCount is not defined`). **New Playbook Rule:** Immediately inspect `edit_file` output whenever `replacements > edits.length` and revert/narrow any unintended multi-match before running tests or committing.
 
 ---
 
@@ -521,3 +522,45 @@
 1. **Real-Hardware Audio, TTS & Capacitor Native Android/iOS QC:** Verify WebAudio chimes, sonar, offline `speechSynthesis`, iOS compass permission, and build/QC the native Android APK (`npx cap sync android && ./gradlew assembleDebug`, currently `UNVERIFIED (missing toolchain)`).
 2. **Bold Lateral Bet — Built-In Camera QR Scanner (Import Course by Scanning QR):** Pair our Pass 14 QR Code generator with an offline in-app QR scanner (`BarcodeDetector` API with clean fallback) so players can scan a friend's trailhead QR code directly inside Cache Dash.
 3. **Bold Vertical Bet — Extract `src/map.js` + Course Elevation/Stats Summary Card:** Separate Leaflet map/overlay/marker management out of `src/main.js` into `src/map.js` and add a pre-race Course Stats readout (total sequential route length, estimated walk/jog time, and bounding area).
+
+
+---
+
+## Run 6 (Passes 16–18, Anchor `f41eaf7` -> `v1.7.0`): Course Stats Estimator, 5x Hot Drops & Unified Import Hub (2026-12-20)
+
+### Changes Shipped Across Passes 16–18
+1. **Pass 16 (`f9b6617`, `v1.6.1`) — Pre-Race Course Stats & Walk/Jog Time Estimator:**
+   - Added pure `computeCourseStats()` in `src/geo.js` and `#meta-route-chip` in the Mission Header (`11.28 mi · 3h 46m walk` / `0.62 mi · 12m walk`, with walk & jog tooltip estimates).
+2. **Pass 17 (`ad51877` + fix in `v1.7.0`, `v1.6.2`) — Time-Limited 5x Hot Drop Bonus Caches:**
+   - Added `createHotDropWaypoint()` & `getHotDropRemainingSeconds()` in `src/geo.js`, toggleable `#toggle-hot-drops` in Settings, pulsing `.pin-hotdrop` (`5x`) map beacon, clickable `#hot-drop-badge` (`🔥 5x · 3:00`) in the Active HUD, auto-proximity claim, and `+50 pts` `5x!` capture burst.
+   - *Verification Gate Catch:* Live browser verification caught a `ReferenceError: checkedInCount is not defined` inside `startGameLoop()` from an extra `edit_file` match; fixed immediately and re-verified (`0` console errors, timer ticking, `#hot-drop-badge` + `.pin-hotdrop` live, `+50 pts` claim verified in `step_316_shot_1.png`).
+3. **Pass 18 (`v1.7.0`) — Unified Import Hub (File Picker + Paste Share Link/Token + Native Camera QR Scanner) & Full Sync:**
+   - Added `extractShareTokenFromInput()` in `src/share.js` and upgraded `#btn-import-map` to a unified `"Import Course"` modal supporting `.gcache`/`.gpx` files, pasting `#course=...` share links or raw tokens, and native `BarcodeDetector` camera QR scanning (when supported).
+   - Bumped `package.json` to `1.7.0`, Service Worker & tile cache to `cachedash-offline-v9`, and synced `README.md` + `FAQ.md` 100%.
+
+### Verification Evidence (Run 6 Final)
+- **Unit & Torture Tests:** `24/24` passing in `137.7 ms`.
+- **Production Build:** `vite build` passes in `213 ms` (`geocache@1.7.0`), rebuilt post-commit so `dist/` stamps exact `v1.7.0 · <HEAD>`.
+- **Live Browser (`1280x800`):**
+  - `#meta-route-chip` verified (`11.28 mi · 3h 46m walk` -> `0.62 mi · 12m walk`).
+  - Unified Import Hub (`step_300_shot_1.png`) pasted `#course=...` URL and loaded `Shared Park Dash` (`2 caches`) cleanly.
+  - 5x Hot Drop re-verification (`step_316_shot_1.png`): HUD countdown ticked cleanly, `#hot-drop-badge` (`🔥 5x · 3:00`) + `.pin-hotdrop` spawned after cache #1, clicking badge opened popup -> `Claim +50 pts` updated score (`25 -> 75 / 75 pts`) with `0` console errors.
+
+### Final Run 6 Scorecard (Anchor `f41eaf7` -> `v1.7.0`)
+| # | Dimension | Run 6 Baseline (`f41eaf7`) | Run 6 Final (`v1.7.0`) | Delta | Hard Evidence |
+|---|-----------|----------------------------|------------------------|-------|---------------|
+| 1 | Core Value | 10 | 10 | 0 | Added Pre-Race Course Stats Estimator, Time-Limited 5x Hot Drops, and Unified Import Hub (file + paste link + camera QR). |
+| 2 | UX & Flow | 10 | 10 | 0 | Instant pre-race distance/walk time chip, 1-tap `#hot-drop-badge` pan-to, unified Import modal (`step_300`, `step_316`). |
+| 3 | Visual Craft | 10 | 10 | 0 | Fiery gold-orange `5x` beacon & HUD pill, clean Import Course modal, synced typography/tokens. |
+| 4 | Sound & Feedback | 5 | 5 | 0 | Audio math unit-tested; audible speaker/TTS playback remains `UNVERIFIED (headless-blocked)` (hard-capped at 5). |
+| 5 | Performance | 9 | 9 | 0 | `213 ms` Vite build, `137.7 ms` for all 24 unit & torture tests, `0` console errors. |
+| 6 | Code & Asset Health | 10 | 10 | 0 | Pure `computeCourseStats`, `createHotDropWaypoint`, `getHotDropRemainingSeconds`, `extractShareTokenFromInput`; `24/24` tests passing. |
+| 7 | Resilience & Data Safety | 10 | 10 | 0 | Live browser gate caught & fixed `startGameLoop` multi-match bug before shipping; SW bumped to `v9`. |
+| 8 | Accessibility | 9 | 9 | 0 | Interactive `<button>` for `#hot-drop-badge`, labeled Import inputs, WCAG focus trap, reduced-motion support. |
+| 9 | Identity | 10 | 10 | 0 | Category-leading offline-first outdoor racing & tour field instrument (`v1.7.0`). |
+| 10 | Signature Wow | 10 | 10 | 0 | Spawning a fiery 3-minute 5x Hot Drop mid-race + pasting/scanning a zero-server QR course link in 1 tap! |
+
+### Next Run Targets & Bold Bets
+1. **Real-Hardware Audio, Camera QR & Capacitor Native Android/iOS Build:** Verify speaker audio/sonar/TTS, iPhone Safari compass, live camera QR scanning, and build/QC the native Android APK (`npx cap sync android && ./gradlew assembleDebug`, currently `UNVERIFIED (missing toolchain)`).
+2. **Modularize `src/map.js`:** Extract Leaflet map init, tile layers, overlays, and incremental marker diffing out of `src/main.js` into `src/map.js` to bring `src/main.js` under ~1,800 lines.
+3. **Bold Lateral Bet — Offline Printable Course Cue Sheet / Trail Map Card:** Add a 1-tap **Print Trail Sheet** (`window.print()` with dedicated `@media print` stylesheet) that outputs a clean paper backup card showing the course title, QR code, numbered clue table, and coordinates for battery-free outdoor events.

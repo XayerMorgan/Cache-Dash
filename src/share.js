@@ -121,3 +121,13 @@ export function buildShareCourseUrl(baseUrl, token) {
   const cleanBase = String(baseUrl || '').split('#')[0];
   return `${cleanBase}#course=${token}`;
 }
+
+export function extractShareTokenFromInput(rawInput) {
+  const str = String(rawInput || '').trim();
+  if (!str) return '';
+  const idx = str.indexOf('#course=');
+  if (idx >= 0) {
+    return str.slice(idx + '#course='.length).split(/[&\s]/)[0].trim();
+  }
+  return str;
+}

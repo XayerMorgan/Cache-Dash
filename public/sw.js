@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cachedash-offline-v8';
+const CACHE_NAME = 'cachedash-offline-v9';
 
 const PRECACHE_ASSETS = [
   '/',

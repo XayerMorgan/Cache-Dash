@@ -22,7 +22,12 @@ import { computeSonarParams, getMasterVolume } from '../src/audio.js';
 import { buildGpxDocument, parseGpxToCaches } from '../src/gpx.js';
 import { escapeHtml } from '../src/ui.js';
 import { latLngToTileXY, computeCourseTileUrls } from '../src/tiles.js';
-import { encodeCourseToShareToken, decodeCourseFromShareToken, buildShareCourseUrl } from '../src/share.js';
+import {
+  encodeCourseToShareToken,
+  decodeCourseFromShareToken,
+  buildShareCourseUrl,
+  extractShareTokenFromInput
+} from '../src/share.js';
 import { generateQrSvg, MAX_QR_TEXT_LENGTH } from '../src/qr.js';
 import { crc32, mergeSettings, createDefaultSettings, generateExportData, createCourseSnapshot, state } from '../src/store.js';
 import { generateRandomCaches } from '../src/random_caches.js';
@@ -387,6 +392,9 @@ test('shareable course link codec round-trips Unicode courses and rejects tamper
 
   const url = buildShareCourseUrl('https://cachedash.app/#old', token);
   assert.ok(url.startsWith('https://cachedash.app/#course='));
+  assert.equal(extractShareTokenFromInput(url), token);
+  assert.equal(extractShareTokenFromInput(`#course=${token}`), token);
+  assert.equal(extractShareTokenFromInput(token), token);
 
   const decoded = decodeCourseFromShareToken(token);
   assert.equal(decoded.settings.narrativeGoal, '🌲 Creek & Trail Sprint!');
