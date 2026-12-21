@@ -137,6 +137,7 @@
             <div class="hud-badges">
               <span class="hud-badge hud-badge-score" id="game-score-badge">0 pts</span>
               <span class="hud-badge hud-badge-combo" id="game-combo-badge" hidden>3x · 45s</span>
+              <button type="button" class="hud-badge hud-badge-hotdrop" id="hot-drop-badge" hidden title="Jump to 5x Hot Drop">🔥 5x · 3:00</button>
               <span class="hud-badge hud-badge-hunter" id="adv-status-badge" hidden>Hunter</span>
             </div>
           </div>
@@ -428,6 +429,14 @@
               <p class="setting-help">Number caches 1, 2, 3… with route lines and require capturing in exact sequence.</p>
             </div>
             <input type="checkbox" id="toggle-sequence" class="toggle-switch" />
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-text">
+              <label for="toggle-hot-drops" class="setting-label">Time-Limited 5x Hot Drops</label>
+              <p class="setting-help">Spawn a 3-minute golden bonus cache (+50 pts) nearby during active races.</p>
+            </div>
+            <input type="checkbox" id="toggle-hot-drops" class="toggle-switch" checked />
           </div>
 
           <div class="setting-slider-block">

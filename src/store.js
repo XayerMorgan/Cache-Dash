@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS = {
   targetTimeMinutes: 0,
   triggerRadiusFt: 75, // Unified default: 75 feet
   playMode: 'race', // 'race' | 'tour' (Guided Audio Tour)
+  hotDropsEnabled: true, // Time-limited 5x bonus drops during Race Mode
   isSequential: false,
   game: {
     isActive: false,

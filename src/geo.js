@@ -266,6 +266,34 @@ export function computeCourseStats(caches, { isSequential = false, startPoint = 
   return { totalMiles, walkMinutes, jogMinutes };
 }
 
+export function createHotDropWaypoint(
+  centerLat,
+  centerLng,
+  { minMiles = 0.08, maxMiles = 0.25, durationSec = 180, points = 50, now = Date.now(), angleRad = null } = {}
+) {
+  if (!Number.isFinite(centerLat) || !Number.isFinite(centerLng)) return null;
+  const angle = Number.isFinite(angleRad) ? angleRad : Math.random() * 2 * Math.PI;
+  const distMiles = minMiles + Math.random() * Math.max(0.01, maxMiles - minMiles);
+  const cosLat = Math.max(0.1, Math.cos((centerLat * Math.PI) / 180));
+  const dLat = (distMiles / 69) * Math.sin(angle);
+  const dLng = ((distMiles / 69) * Math.cos(angle)) / cosLat;
+
+  return {
+    id: `HOT_${now}`,
+    name: '5x Hot Drop',
+    lat: Number((centerLat + dLat).toFixed(6)),
+    lng: Number((centerLng + dLng).toFixed(6)),
+    points,
+    spawnedAt: now,
+    expiresAt: now + durationSec * 1000
+  };
+}
+
+export function getHotDropRemainingSeconds(hotDrop, now = Date.now()) {
+  if (!hotDrop || !Number.isFinite(hotDrop.expiresAt)) return 0;
+  return Math.max(0, Math.ceil((hotDrop.expiresAt - now) / 1000));
+}
+
 export function parseAndValidateGcache(jsonText, crc32Fn) {
   let data;
   try {

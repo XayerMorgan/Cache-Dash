@@ -40,7 +40,9 @@ import {
   filterAndSortCaches,
   stepAdversaryPosition,
   optimizeSequentialRoute,
-  computeCourseStats
+  computeCourseStats,
+  createHotDropWaypoint,
+  getHotDropRemainingSeconds
 } from './geo.js';
 import { CACHE_ICONS } from './icons.js';
 import { computeCourseTileUrls, precacheTiles } from './tiles.js';
@@ -83,6 +85,9 @@ let sequenceRouteLayer = null;
 let runTrailLayer = null;
 let runTrailPoints = [];
 let historyPreviewLayer = null;
+let activeHotDrop = null;
+let hotDropMarker = null;
+let hotDropSpawnedThisRun = false;
 
 let gameTimerInterval = null;
 let wakeLock = null;
@@ -547,6 +552,101 @@ function updateUserLocationMarker(lat, lng, accuracyMeters = null) {
 }
 
 // --- Live GPS Breadcrumb Trail, History Preview & Signature Capture Burst ---
+// --- Time-Limited 5x Hot Drop Engine ---
+function despawnHotDrop() {
+  if (hotDropMarker && map) {
+    map.removeLayer(hotDropMarker);
+    hotDropMarker = null;
+  }
+  activeHotDrop = null;
+  const badge = document.getElementById('hot-drop-badge');
+  if (badge) badge.hidden = true;
+}
+
+function maybeSpawnHotDrop() {
+  if (
+    !map ||
+    !state.settings.game?.isActive ||
+    isTourMode() ||
+    state.settings.hotDropsEnabled === false ||
+    activeHotDrop ||
+    hotDropSpawnedThisRun ||
+    state.caches.length < 2
+  ) {
+    return;
+  }
+  const home = getStoredHome() || map.getCenter();
+  const drop = createHotDropWaypoint(home.lat, home.lng, {
+    minMiles: 0.08,
+    maxMiles: 0.24,
+    durationSec: 180,
+    points: 50
+  });
+  if (!drop) return;
+
+  activeHotDrop = drop;
+  hotDropSpawnedThisRun = true;
+
+  const icon = L.divIcon({
+    className: 'custom-l-icon',
+    html: `<div class="pin-bubble pin-hotdrop">5x</div>`,
+    iconSize: [46, 46],
+    iconAnchor: [23, 23]
+  });
+
+  hotDropMarker = L.marker([drop.lat, drop.lng], { icon, zIndexOffset: 950 }).addTo(map);
+  hotDropMarker.bindPopup(
+    () => {
+      const rem = getHotDropRemainingSeconds(activeHotDrop);
+      const mins = Math.floor(rem / 60);
+      const secs = String(rem % 60).padStart(2, '0');
+      const h = getStoredHome();
+      const d = h ? calculateDistanceMiles(h.lat, h.lng, drop.lat, drop.lng) : Infinity;
+      return `
+        <div class="popup-card">
+          <div class="popup-head">
+            <h3 class="popup-title">🔥 5x Hot Drop</h3>
+            <span class="popup-pts">+${drop.points} pts</span>
+          </div>
+          <div class="popup-dist">${Number.isFinite(d) ? `${formatDistance(d)} · ` : ''}Expires in ${mins}:${secs}</div>
+          <p class="popup-desc">Time-limited bonus beacon! Grab it before the countdown hits zero.</p>
+          <div class="popup-actions">
+            <button type="button" onclick="window.actionClaimHotDrop()" class="popup-btn popup-btn-amber">Claim +${drop.points} pts</button>
+          </div>
+        </div>`;
+    },
+    {
+      minWidth: 220,
+      autoPan: true,
+      autoPanPaddingTopLeft: L.point(16, 200),
+      autoPanPaddingBottomRight: L.point(76, 115)
+    }
+  );
+
+  showToast(`🔥 5x Hot Drop spawned nearby (+${drop.points} pts, 3:00)!`, 'warning', 3800);
+  speakLocal('Five X Hot Drop spawned nearby! Three minutes to claim.');
+}
+
+window.actionClaimHotDrop = async () => {
+  if (!activeHotDrop || !state.settings.game?.isActive) return;
+  const drop = activeHotDrop;
+  if (map) map.closePopup();
+  despawnHotDrop();
+
+  const newScore = (state.settings.game?.score || 0) + drop.points;
+  await saveSettings({
+    game: {
+      ...state.settings.game,
+      score: newScore,
+      bestCombo: Math.max(state.settings.game?.bestCombo || 1, 5)
+    }
+  });
+  playCaptureChime(3);
+  spawnCaptureBurst(drop.lat, drop.lng, drop.points, 5);
+  updateDistanceBadge();
+  showToast(`🔥 Claimed 5x Hot Drop! +${drop.points} pts!`, 'success', 3000);
+};
+
 function clearHistoryTrailPreview() {
   if (historyPreviewLayer && map) {
     map.removeLayer(historyPreviewLayer);
@@ -823,8 +923,10 @@ async function startGameLoop(isResume = false) {
   requestWakeLock();
   closeAllDrawers(false);
 
-  // Clear any old Adversary markers, history preview & previous trail
+  // Clear any old Adversary markers, hot drops, history preview & previous trail
   despawnAdversary();
+  despawnHotDrop();
+  if (!isResume) hotDropSpawnedThisRun = false;
   clearHistoryTrailPreview();
   if (!isResume) clearRunTrail();
 
@@ -874,6 +976,11 @@ async function startGameLoop(isResume = false) {
   renderAllSavedPins();
   updateDistanceBadge();
   updateActiveOverlayLines();
+
+  // Trigger a nearby 5x Hot Drop after the first capture in Race Mode
+  if (!isTourMode() && checkedInCount === 1) {
+    maybeSpawnHotDrop();
+  }
   scheduleSonarPing();
 
   if (gameTimerInterval) clearInterval(gameTimerInterval);
@@ -941,6 +1048,23 @@ async function startGameLoop(isResume = false) {
       stepAdversary();
       updateDistanceBadge();
     }
+
+    // Tick active 5x Hot Drop countdown
+    const hotBadge = document.getElementById('hot-drop-badge');
+    if (activeHotDrop) {
+      const rem = getHotDropRemainingSeconds(activeHotDrop, now);
+      if (rem <= 0) {
+        despawnHotDrop();
+        showToast('5x Hot Drop expired!', 'info', 2200);
+      } else if (hotBadge) {
+        const m = Math.floor(rem / 60);
+        const s = String(rem % 60).padStart(2, '0');
+        hotBadge.hidden = false;
+        hotBadge.textContent = `🔥 5x · ${m}:${s}`;
+      }
+    } else if (hotBadge) {
+      hotBadge.hidden = true;
+    }
   };
 
   tick();
@@ -975,6 +1099,8 @@ async function stopGameLoop() {
     gameTimerInterval = null;
   }
   despawnAdversary();
+  despawnHotDrop();
+  hotDropSpawnedThisRun = false;
   clearActiveOverlayLines();
   clearRunTrail();
   autoConfirmActive = false;
@@ -1055,6 +1181,14 @@ export function updateDistanceBadge() {
   if (!gameActive) {
     if (checkinBtn) checkinBtn.hidden = true;
     return;
+  }
+
+  // Auto-claim active 5x Hot Drop if player walks within trigger radius
+  if (homeLoc && activeHotDrop) {
+    const hotDistFt = calculateDistanceMiles(homeLoc.lat, homeLoc.lng, activeHotDrop.lat, activeHotDrop.lng) * 5280;
+    if (hotDistFt <= (state.settings.triggerRadiusFt || 75)) {
+      window.actionClaimHotDrop();
+    }
   }
 
   // --- Auto-Trigger Proximity Check (Respects Sequential Order!) ---
@@ -1991,6 +2125,8 @@ function syncSettingsUI() {
     btn.classList.toggle('active', btn.dataset.playmodeChoice === mode);
   });
   document.getElementById('toggle-sequence').checked = !!state.settings.isSequential;
+  const hotToggle = document.getElementById('toggle-hot-drops');
+  if (hotToggle) hotToggle.checked = state.settings.hotDropsEnabled !== false;
   document.getElementById('toggle-sound').checked = state.settings.soundEnabled !== false;
   const volPct = Math.round(getMasterVolume() * 100);
   const volSlider = document.getElementById('sound-volume');
@@ -2450,6 +2586,11 @@ window.actionCheckIn = async (id) => {
   updateDistanceBadge();
   updateActiveOverlayLines();
 
+  // Trigger a nearby 5x Hot Drop after the first capture in Race Mode
+  if (!isTourMode() && checkedInCount === 1) {
+    maybeSpawnHotDrop();
+  }
+
   // In Guided Audio Tour Mode, open a Waypoint Story Card with Read Aloud + Next Stop
   if (isTourMode()) {
     const storyBody = (cache.desc || '').trim() || 'Take a moment to explore this waypoint before continuing to the next stop.';
@@ -2857,6 +2998,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     await window.actionTarget(nextCache.id);
   };
 
+  document.getElementById('hot-drop-badge')?.addEventListener('click', () => {
+    if (activeHotDrop && map) {
+      setFollowMode(false);
+      map.flyTo([activeHotDrop.lat, activeHotDrop.lng], Math.max(map.getZoom(), 16), { duration: 0.6 });
+      if (hotDropMarker) setTimeout(() => hotDropMarker?.openPopup(), 450);
+    }
+  });
+
   document.getElementById('btn-hud-cycle-target')?.addEventListener('click', cycleNextTarget);
 
   let compassPermissionRequested = false;
@@ -3149,6 +3298,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     renderAllSavedPins();
     updateMissionHeader();
+  });
+
+  document.getElementById('toggle-hot-drops')?.addEventListener('change', async (e) => {
+    await saveSettings({ hotDropsEnabled: e.target.checked });
+    if (!e.target.checked) despawnHotDrop();
   });
 
   const radiusSlider = document.getElementById('trigger-radius');

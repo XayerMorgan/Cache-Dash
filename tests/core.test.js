@@ -14,7 +14,9 @@ import {
   filterAndSortCaches,
   stepAdversaryPosition,
   optimizeSequentialRoute,
-  computeCourseStats
+  computeCourseStats,
+  createHotDropWaypoint,
+  getHotDropRemainingSeconds
 } from '../src/geo.js';
 import { computeSonarParams, getMasterVolume } from '../src/audio.js';
 import { buildGpxDocument, parseGpxToCaches } from '../src/gpx.js';
@@ -462,4 +464,16 @@ test('computeCourseStats calculates accurate route distance and walk/jog estimat
   assert.ok(stats.totalMiles > 2.9 && stats.totalMiles < 3.1, `Expected ~3.0 mi, got ${stats.totalMiles}`);
   assert.ok(stats.walkMinutes >= 58 && stats.walkMinutes <= 62);
   assert.ok(stats.jogMinutes >= 28 && stats.jogMinutes <= 32);
+});
+
+test('createHotDropWaypoint and getHotDropRemainingSeconds enforce distance and expiry bounds', () => {
+  const now = 1_700_000_000_000;
+  const drop = createHotDropWaypoint(29.89, -98.0, { minMiles: 0.1, maxMiles: 0.2, durationSec: 180, points: 50, now });
+  assert.equal(drop.points, 50);
+  const d = calculateDistanceMiles(29.89, -98.0, drop.lat, drop.lng);
+  assert.ok(d >= 0.09 && d <= 0.22, `Expected Hot Drop distance in [0.09, 0.22], got ${d}`);
+  assert.equal(getHotDropRemainingSeconds(drop, now), 180);
+  assert.equal(getHotDropRemainingSeconds(drop, now + 60_000), 120);
+  assert.equal(getHotDropRemainingSeconds(drop, now + 200_000), 0);
+  assert.equal(createHotDropWaypoint(NaN, -98.0), null);
 });
