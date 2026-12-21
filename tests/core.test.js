@@ -30,6 +30,7 @@ import {
 } from '../src/share.js';
 import { generateQrSvg, MAX_QR_TEXT_LENGTH } from '../src/qr.js';
 import { buildPrintableCueSheetHtml } from '../src/print.js';
+import { buildFullBackupPayload, parseAndValidateFullBackup } from '../src/backup.js';
 import { crc32, mergeSettings, createDefaultSettings, generateExportData, createCourseSnapshot, state } from '../src/store.js';
 import { generateRandomCaches } from '../src/random_caches.js';
 
@@ -508,4 +509,26 @@ test('buildPrintableCueSheetHtml escapes HTML, embeds QR SVG, and adapts to Tour
   });
   assert.ok(tourHtml.includes('Guided Tour'));
   assert.ok(!tourHtml.includes('Total Points:'));
+});
+
+test('full profile backup round-trips with CRC32 verification and rejects tampered/wrong files', () => {
+  const backup = buildFullBackupPayload(
+    {
+      caches: [{ id: 'c1', name: 'Pin 1', lat: 29.89, lng: -98.0 }],
+      runs: [{ id: 'r1', score: 50, elapsedSeconds: 90 }],
+      courses: [{ id: 'cr1', name: 'Loop A', caches: [] }],
+      settings: { theme: 'dark', units: 'metric' },
+      personalBests: { 'loop a::': { score: 50, elapsedSeconds: 90 } }
+    },
+    crc32
+  );
+  const restored = parseAndValidateFullBackup(JSON.stringify(backup), crc32);
+  assert.equal(restored.caches.length, 1);
+  assert.equal(restored.runs.length, 1);
+  assert.equal(restored.courses.length, 1);
+  assert.equal(restored.settings.theme, 'dark');
+
+  assert.throws(() => parseAndValidateFullBackup('{"type":"wrong"}', crc32), /Not a Cache Dash full backup/);
+  const tampered = { ...backup, caches: [] };
+  assert.throws(() => parseAndValidateFullBackup(JSON.stringify(tampered), crc32), /checksum mismatch/);
 });

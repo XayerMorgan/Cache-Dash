@@ -13,6 +13,7 @@ import {
   loadSavedCourses,
   saveCourseToLibrary,
   deleteSavedCourse,
+  crc32,
   state,
   loadSettings,
   saveSettings,
@@ -54,6 +55,7 @@ import {
 } from './share.js';
 import { generateQrSvg } from './qr.js';
 import { buildPrintableCueSheetHtml } from './print.js';
+import { buildFullBackupPayload, parseAndValidateFullBackup } from './backup.js';
 
 export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.4.0';
 export const GIT_SHA = typeof __GIT_SHA__ !== 'undefined' ? __GIT_SHA__ : 'dev';
@@ -435,6 +437,9 @@ function updateMissionHeader() {
 
   const simBadge = document.getElementById('virtual-gps-badge');
   if (simBadge) simBadge.hidden = !simGpsEnabled;
+
+  const offlineBadge = document.getElementById('offline-status-badge');
+  if (offlineBadge) offlineBadge.hidden = navigator.onLine !== false;
 }
 
 // --- Map Initialization ---
@@ -3568,6 +3573,84 @@ document.addEventListener('DOMContentLoaded', async () => {
       tilePrecacheController = null;
       if (btnPrecache) btnPrecache.disabled = false;
       if (btnCancelPrecache) btnCancelPrecache.hidden = true;
+    }
+  });
+
+  // Explicit Offline / Online status indicator
+  window.addEventListener('online', () => {
+    updateMissionHeader();
+    showToast('Back online', 'info', 1800);
+  });
+  window.addEventListener('offline', () => {
+    updateMissionHeader();
+    showToast('Offline mode — all local courses & cached tiles remain ready.', 'info', 3000);
+  });
+
+  // Full Local Profile Backup & Restore
+  document.getElementById('btn-backup-all')?.addEventListener('click', () => {
+    const payload = buildFullBackupPayload(
+      {
+        caches: state.caches,
+        runs: state.runs,
+        courses: state.courses,
+        settings: state.settings,
+        personalBests: loadPersonalBests()
+      },
+      crc32
+    );
+    const jsonStr = JSON.stringify(payload, null, 2);
+    const stamp = new Date().toISOString().slice(0, 10);
+    const fileName = `cachedash_full_backup_${stamp}.json`;
+    const blob = new Blob([jsonStr], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    try {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      showToast(`Saved full backup (${fileName})`, 'success', 3000);
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+  });
+
+  document.getElementById('btn-restore-backup')?.addEventListener('click', () => {
+    document.getElementById('locus-backup-import')?.click();
+  });
+
+  document.getElementById('locus-backup-import')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseAndValidateFullBackup(text, crc32);
+      await stopGameLoop();
+      await deleteAllCaches();
+      for (const c of parsed.caches) await saveCache(c);
+      for (const r of parsed.runs) await saveRunRecord(r);
+      for (const cr of parsed.courses) await saveCourseToLibrary(cr);
+      await saveSettings({ ...parsed.settings, game: { ...createDefaultSettings().game } });
+      try {
+        localStorage.setItem('locus_pbs', JSON.stringify(parsed.personalBests || {}));
+      } catch (_) {}
+      closeAllDrawers(false);
+      applyTheme(state.settings.theme);
+      applyMapStyle(state.settings.mapStyle || 'street', false);
+      applyUnitsUI(state.settings.units || 'imperial');
+      renderAllSavedPins();
+      updateMissionHeader();
+      fitAllCachesOnMap(true);
+      showToast(
+        `Restored ${parsed.caches.length} caches, ${parsed.courses.length} saved courses & ${parsed.runs.length} runs!`,
+        'success',
+        3600
+      );
+    } catch (err) {
+      showToast(`Backup restore failed: ${err.message}`, 'error', 4200);
+    } finally {
+      e.target.value = '';
     }
   });
 

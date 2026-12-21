@@ -31,6 +31,8 @@
 
       <!-- Hidden File Import Input (.gcache / .json / .gpx) -->
       <input type="file" id="locus-file-import" accept=".gcache,.json,.gpx,application/json,application/gpx+xml" class="sr-only" />
+      <!-- Hidden Full Backup Restore Input -->
+      <input type="file" id="locus-backup-import" accept=".json,application/json" class="sr-only" />
 
       <!-- Drag-and-Drop Course Import Overlay -->
       <div id="file-drop-overlay" class="file-drop-overlay" aria-hidden="true" hidden>
@@ -93,6 +95,7 @@
             <span class="meta-chip" id="meta-timer-chip">Open Timer</span>
             <span class="meta-chip meta-chip-pb" id="meta-pb-chip" hidden>PB: --</span>
             <span id="virtual-gps-badge" class="meta-chip kicker-badge" hidden>SIM GPS</span>
+            <span id="offline-status-badge" class="meta-chip meta-chip-offline" hidden>OFFLINE</span>
             <button type="button" class="meta-chip meta-chip-action" id="btn-read-story" hidden>Story</button>
           </div>
         </header>
@@ -540,9 +543,13 @@
           </div>
         </div>
 
-        <!-- Danger Zone -->
+        <!-- Danger Zone & Full Local Backup -->
         <div class="settings-card settings-danger">
-          <h3 class="settings-section-title danger-title">Reset &amp; Data</h3>
+          <h3 class="settings-section-title danger-title">Backup, Reset &amp; Data</h3>
+          <div class="danger-btn-row" style="margin-bottom:8px;">
+            <button type="button" class="btn-secondary" id="btn-backup-all">Backup All Data</button>
+            <button type="button" class="btn-secondary" id="btn-restore-backup">Restore Backup</button>
+          </div>
           <div class="danger-btn-row">
             <button type="button" class="btn-secondary" id="btn-reset-progress">Reset Run Progress</button>
             <button type="button" class="btn-danger" id="btn-delete-all">Delete All Caches</button>
