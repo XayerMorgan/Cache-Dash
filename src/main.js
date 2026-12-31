@@ -56,6 +56,7 @@ import {
 import { generateQrSvg } from './qr.js';
 import { buildPrintableCueSheetHtml } from './print.js';
 import { buildFullBackupPayload, parseAndValidateFullBackup } from './backup.js';
+import { COURSE_TEMPLATES, buildTemplateCourse } from './templates.js';
 
 export const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.4.0';
 export const GIT_SHA = typeof __GIT_SHA__ !== 'undefined' ? __GIT_SHA__ : 'dev';
@@ -2170,10 +2171,23 @@ async function openQuickScatterModal() {
         { label: '2 mi', miles: 2 }
       ];
 
+  const templatesHtml = COURSE_TEMPLATES.map(
+    (t) => `
+      <button type="button" class="template-card-btn" onclick="window.actionApplyTemplate('${t.id}')">
+        <span class="template-card-title">${escapeHtml(t.title)}</span>
+        <span class="template-card-badge">${escapeHtml(t.badge)}</span>
+      </button>`
+  ).join('');
+
   const html = `
     <div style="display:flex; flex-direction:column; gap:14px; margin-top:8px;">
       <div class="form-group" style="margin-bottom:0;">
-        <span class="field-group-label">Number of Caches</span>
+        <span class="field-group-label">1-Tap Starter Templates</span>
+        <div class="template-grid">${templatesHtml}</div>
+      </div>
+
+      <div class="form-group" style="margin-bottom:0;">
+        <span class="field-group-label">Or Custom Scatter — Number of Caches</span>
         <div class="chip-group" id="scatter-count-chips">
           <button type="button" class="chip-btn" data-count="5">5</button>
           <button type="button" class="chip-btn active" data-count="10">10</button>
@@ -2342,6 +2356,52 @@ async function runBootSequence() {
 window.bootQuickScatter = () => {
   dismissActiveModal();
   setTimeout(() => openQuickScatterModal(), 120);
+};
+
+window.actionApplyTemplate = async (templateId) => {
+  dismissActiveModal();
+  try {
+    const mapCenter = map ? map.getCenter() : { lat: 39.09, lng: -96.71 };
+    const home = getStoredHome();
+    const origin = home || { lat: mapCenter.lat, lng: mapCenter.lng };
+    const { caches, settings: tplSettings, template } = buildTemplateCourse(
+      templateId,
+      origin.lat,
+      origin.lng,
+      CACHE_ICONS
+    );
+
+    await stopGameLoop();
+    await deleteAllCaches();
+    for (const c of caches) {
+      await saveCache(c);
+    }
+    const advLevel = tplSettings.adversaryLevel || 0;
+    await saveSettings({
+      narrativeGoal: tplSettings.narrativeGoal,
+      narrativeStory: tplSettings.narrativeStory,
+      playMode: tplSettings.playMode,
+      isSequential: tplSettings.isSequential,
+      targetTimeMinutes: tplSettings.targetTimeMinutes,
+      triggerRadiusFt: tplSettings.triggerRadiusFt,
+      hotDropsEnabled: tplSettings.hotDropsEnabled,
+      game: {
+        ...createDefaultSettings().game,
+        adversary: {
+          ...createDefaultSettings().game.adversary,
+          isActive: advLevel > 0,
+          speedLevel: advLevel
+        }
+      }
+    });
+
+    renderAllSavedPins();
+    updateMissionHeader();
+    fitAllCachesOnMap(true);
+    showToast(`Loaded template: ${template.title} (${caches.length} ${tplSettings.playMode === 'tour' ? 'stops' : 'caches'})!`, 'success', 3200);
+  } catch (err) {
+    showToast(`Template error: ${err.message}`, 'error');
+  }
 };
 
 window.bootNewMap = async () => {

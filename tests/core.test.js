@@ -31,6 +31,8 @@ import {
 import { generateQrSvg, MAX_QR_TEXT_LENGTH } from '../src/qr.js';
 import { buildPrintableCueSheetHtml } from '../src/print.js';
 import { buildFullBackupPayload, parseAndValidateFullBackup } from '../src/backup.js';
+import { COURSE_TEMPLATES, buildTemplateCourse } from '../src/templates.js';
+import { CACHE_ICONS } from '../src/icons.js';
 import { crc32, mergeSettings, createDefaultSettings, generateExportData, createCourseSnapshot, state } from '../src/store.js';
 import { generateRandomCaches } from '../src/random_caches.js';
 
@@ -531,4 +533,15 @@ test('full profile backup round-trips with CRC32 verification and rejects tamper
   assert.throws(() => parseAndValidateFullBackup('{"type":"wrong"}', crc32), /Not a Cache Dash full backup/);
   const tampered = { ...backup, caches: [] };
   assert.throws(() => parseAndValidateFullBackup(JSON.stringify(tampered), crc32), /checksum mismatch/);
+});
+
+test('buildTemplateCourse generates valid courses for all 4 starter templates and rejects unknown IDs', () => {
+  assert.equal(COURSE_TEMPLATES.length, 4);
+  for (const tpl of COURSE_TEMPLATES) {
+    const built = buildTemplateCourse(tpl.id, 29.89, -98.0, CACHE_ICONS);
+    assert.equal(built.caches.length, tpl.count);
+    assert.equal(built.settings.playMode, tpl.settings.playMode);
+    assert.equal(built.settings.isSequential, tpl.settings.isSequential);
+  }
+  assert.throws(() => buildTemplateCourse('nonexistent', 29.89, -98.0, CACHE_ICONS), /Unknown course template/);
 });
