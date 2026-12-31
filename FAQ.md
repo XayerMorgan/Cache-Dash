@@ -8,7 +8,7 @@ Welcome to **Cache Dash**, a privacy-first, offline-capable geocaching and outdo
 
 ### How do I play?
 1. Enable Location Services on your device (or toggle **Indoor Test Mode** in **Rules & Settings** to click-to-walk indoors).
-2. Tap **Add** in the bottom dock to drop custom caches, or tap **Scatter** to generate an instant random course in one step.
+2. Tap **Add** in the bottom dock to drop custom caches, or tap **Scatter** to pick a 1-tap **Starter Course Template** (Family Park Hunt, 5K Trail Loop, Guided Audio Tour, Hunter Escape Sprint) or generate a custom random course.
 3. Tap **Start** to launch the Tactical HUD.
 4. Follow the rotating compass arrow, bearing, and dashed target tether line to each golden beacon.
 5. Walk within the **Auto-Trigger Distance** (default **75 ft / 23 m**) to trigger the hands-free capture countdown, or tap the green **Check In** banner when within 150 ft.

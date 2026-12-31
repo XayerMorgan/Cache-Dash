@@ -4,10 +4,10 @@ Cache Dash is a privacy-first, offline geocaching and outdoor racing app. The Ca
 
 ## Features
 
-- Non-blocking interactive map designer with drag-to-place pins, instant Delete + Undo, or one-tap Quick Scatter courses
+- Non-blocking interactive map designer with drag-to-place pins, instant Delete + Undo, 1-tap **Starter Course Templates** (Family Park Hunt, 5K Trail Loop, Guided Audio Tour, Hunter Escape Sprint), or custom Quick Scatter courses
 - **Classic Race Mode** (hands-free check-in, animated capture shockwaves, 2x/3x combos, **5x Time-Limited Hot Drops**, Personal Bests) AND **Guided Audio Tour Mode** (relaxed Waypoint Story Cards with offline **Read Aloud**)
 - Pre-race **Course Stats & Walk/Jog Time Estimator** chip right in the Mission Header
-- Tactical HUD with interactive compass dial (iOS compass calibration + 1-tap target framing), distance, dashed target line, and live GPS breadcrumb trail
+- Tactical HUD with interactive compass dial (iOS compass calibration + 1-tap target framing), distance, dashed target line, live walked/remaining route telemetry, and GPS breadcrumb trail
 - Local **Course Library** (save and switch between multiple courses in 1 tap) and **Run History** in IndexedDB with 1-tap map trail preview and standard **GPX 1.1** route export
 - Live Roster search and status filtering (`All / Left / Done`), optional sequential routes with 1-tap **Smart Route Optimizer** (2-opt shortest path + Undo), Daylight/Night themes, and imperial or metric units
 - Street, satellite, and topographic maps (100% offline-bundled Leaflet CSS & SVG pins) plus 1-tap **Offline Backcountry Map Pack** tile pre-caching
@@ -15,7 +15,7 @@ Cache Dash is a privacy-first, offline geocaching and outdoor racing app. The Ca
 - Indoor test mode: click the map to walk a course without GPS
 - Offline **Inline SVG QR Code** share card, **Printable Trail Cue Sheet** (1-page paper backup with QR + clues + WGS84 coordinates), **Unified Import Hub** (file picker, paste share link, and native camera QR scanner), checksummed `.gcache` import/export, and standard `.gpx` 1.1 waypoint/track import via picker or drag-and-drop
 - CRC32-verified **Full Local Profile Backup & Restore** (caches, saved courses, run history, Personal Bests, settings) plus explicit **OFFLINE** status indicator
-- Visible build version & git-SHA QC badge (`v1.8.0 · <sha>`) in the header and settings footer
+- Visible build version & git-SHA QC badge (`v1.9.0 · <sha>`) in the header and settings footer
 - Desktop keyboard shortcuts (`A` Add, `R` Roster, `F` Fit All, `M` Map Style, `N` Next Target, `?` Field Guide, `Esc` Close)
 
 ## Tech stack

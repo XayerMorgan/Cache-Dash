@@ -73,6 +73,7 @@
 - **Pass 13–15 Lesson:** Adding a non-modal `edit_file` target that appeared twice in `src/store.js` (`request.onsuccess = () => resolve(id);`) briefly duplicated exports until caught immediately by `npm test && npm run build`. **New Playbook Rule:** Always include the enclosing function signature or 2+ unique context lines in `edit_file` targets, and run `npm run build` *after* the final git commit so compile-time `__GIT_SHA__` in `dist/` matches `HEAD` exactly.
 - **Pass 16–18 Lesson:** In Pass 17, `edit_file` reported `Applied 11 edits (12 replacements)` — the extra 12th replacement injected `checkedInCount === 1` into `startGameLoop()`, caught immediately by live browser verification (`ReferenceError: checkedInCount is not defined`). **New Playbook Rule:** Immediately inspect `edit_file` output whenever `replacements > edits.length` and revert/narrow any unintended multi-match before running tests or committing.
 - **Pass 19–21 Lesson:** Enforcing the Pass 18 Multi-Match Edit Audit rule produced zero duplicate-match defects across all 3 passes (every edit matched 1:1 on the first try), and verifying full JSON backup download (`6,796` bytes) live confirmed end-to-end data portability without touching OS print dialogs. **New Playbook Rule:** For browser-native dialogs that steal focus or cannot be dismissed headlessly (e.g., `window.print()`), verify the generated HTML/CSS via unit tests + confirm trigger button visibility in the live browser without invoking the OS modal.
+- **Pass 22–24 Lesson:** Vite immediately flagged `[INEFFECTIVE_DYNAMIC_IMPORT]` when `src/templates.js` statically imported `src/random_caches.js` while `src/main.js` still dynamically imported it; converting to a static import restored a 100% zero-warning build. **New Playbook Rule:** Treat any Vite/bundler warning (including ineffective dynamic imports) as a build regression and eliminate it in the next commit so `npm run build` stays zero-warning.
 
 ---
 
@@ -604,3 +605,43 @@
 1. **Real-Hardware Audio, Camera QR, Print Preview & Native Capacitor Build:** Verify speaker audio/sonar/TTS, physical iPhone Safari compass, live camera QR scanning, printed PDF output, and build/QC the native Android APK (`npx cap sync android && ./gradlew assembleDebug`, currently `UNVERIFIED (missing toolchain)`).
 2. **Modularize `src/map.js`:** Extract Leaflet map initialization, tile layers, overlays, and incremental marker diffing from `src/main.js` into `src/map.js`.
 3. **Bold Lateral Bet — Local Course Templates Pack (Instant 1-Tap Presets):** Add a small built-in **Starter Templates** picker in Welcome/Scatter ("5K Trail Loop", "Family Park Scavenger Hunt", "Historic Walking Tour") that pre-configures mode, radius, scatter pattern, and sample story notes in 1 tap.
+
+
+---
+
+## Run 8 (Passes 22–24, Anchor `25e6c29` -> `v1.9.0`): 1-Tap Starter Course Templates, Live Walked/Remaining Route HUD & Zero-Warning Build (2026-12-30)
+
+### Changes Shipped Across Passes 22–24
+1. **Pass 22 (`1baec77`, `v1.8.1`) — 1-Tap Starter Course Templates (`src/templates.js`):**
+   - Added 4 curated offline presets (`Family Park Hunt`, `5K Trail Loop`, `Guided Audio Tour`, `Hunter Escape Sprint`) in a 2×2 grid at the top of the Quick Scatter modal. Sequential templates automatically run the 2-opt route optimizer into a zero-crossover loop.
+2. **Pass 23 (`c809ebc`, `v1.8.2`) — Live Walked & Remaining Route HUD Pill + Zero-Warning Build:**
+   - Added pure `computeRemainingRouteMiles()` in `src/geo.js` and `#hud-route-telemetry` (`0 ft · 5.73 mi left`) right in the Active HUD strip.
+   - Resolved Vite `[INEFFECTIVE_DYNAMIC_IMPORT]` warning on `src/random_caches.js` by unifying static imports.
+3. **Pass 24 (`v1.9.0`) — Full Docs, SW `v11` & Release Sync:**
+   - Bumped `package.json` to `1.9.0`, Service Worker & tile precacher to `cachedash-offline-v11`, synced `README.md` + `FAQ.md`, and rebuilt `dist/` post-commit so `v1.9.0 · <HEAD>` matches Git 100%.
+
+### Verification Evidence (Run 8 Final)
+- **Unit & Torture Tests:** `28/28` passing in `139.4 ms` (added `buildTemplateCourse` and `computeRemainingRouteMiles` tests).
+- **Production Build:** `vite build` passes in `172 ms` with **0 warnings** (`geocache@1.9.0`).
+- **Live Browser (`1280x800`):**
+  - Quick Scatter displayed the 2×2 `"1-Tap Starter Templates"` grid (`step_6_shot_1.png`); clicking `5K Trail Loop` generated a smooth, zero-crossover 12-stop optimized loop (`step_6_shot_2.png`) with `"5K Trail Checkpoint Loop"` (`12 Caches · 240 pts · Sequential · 5.73 mi · 1h 55m walk · 45m Limit · Story`).
+  - Starting the race displayed `#hud-route-telemetry` (`0 ft · 5.73 mi left`) beside `0 / 240 pts` (`step_8_shot_1.png`) with `0` console errors.
+
+### Final Run 8 Scorecard (Anchor `25e6c29` -> `v1.9.0`)
+| # | Dimension | Run 8 Baseline (`25e6c29`) | Run 8 Final (`v1.9.0`) | Delta | Hard Evidence |
+|---|-----------|----------------------------|------------------------|-------|---------------|
+| 1 | Core Value | 10 | 10 | 0 | Instant 1-tap Starter Templates (auto-optimized loops, Tour, Hunter Sprint) + live walked/remaining route HUD. |
+| 2 | UX & Flow | 10 | 10 | 0 | First-time user goes from blank map to an optimized 12-stop 5K trail loop in 2 clicks (`Scatter` -> `5K Trail Loop`). |
+| 3 | Visual Craft | 10 | 10 | 0 | Zero-crossover 12-stop optimized loop (`step_6_shot_2.png`) + balanced `#hud-route-telemetry` pill (`step_8_shot_1.png`). |
+| 4 | Sound & Feedback | 5 | 5 | 0 | Audio math unit-tested; audible speaker/TTS playback remains `UNVERIFIED (headless-blocked)` (hard-capped at 5). |
+| 5 | Performance | 9 | 10 | +1 | `172 ms` **zero-warning** Vite build, `139.4 ms` for all 28 unit & torture tests, `0` console errors. |
+| 6 | Code & Asset Health | 10 | 10 | 0 | Added pure `src/templates.js`, eliminated Vite dynamic-import warning, `28/28` tests passing. |
+| 7 | Resilience & Data Safety | 10 | 10 | 0 | Template validation + SW bumped to `v11` + zero-warning production bundle. |
+| 8 | Accessibility | 9 | 9 | 0 | Semantic template buttons, tooltips on live route telemetry, WCAG focus trap, reduced-motion support. |
+| 9 | Identity | 10 | 10 | 0 | Unmistakable offline-first outdoor racing & tour field instrument (`v1.9.0`). |
+| 10 | Signature Wow | 10 | 10 | 0 | 1-tap `5K Trail Loop` generating an instant, zero-crossover 12-stop optimized route around your GPS with live remaining-distance telemetry! |
+
+### Next Run Targets & Bold Bets
+1. **Real-Hardware Audio, Camera QR, Print Preview & Native Capacitor Android/iOS QC:** Verify speaker audio/sonar/TTS, physical iPhone Safari compass, live camera QR scanning, printed PDF output, and build/QC the native Android APK (`npx cap sync android && ./gradlew assembleDebug`, currently `UNVERIFIED (missing toolchain)`).
+2. **Modularize `src/map.js`:** Extract Leaflet map initialization, tile layers, overlays, and incremental marker diffing out of `src/main.js` into `src/map.js`.
+3. **Bold Vertical Bet — Split-Time Ghost / Pace Comparison Against Personal Best:** When re-running a course with an existing Personal Best, display a live ahead/behind split indicator (`-14s ahead of PB` / `+8s behind PB`) in the Active HUD!

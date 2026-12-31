@@ -1,6 +1,6 @@
 // Cache Dash: Pure slippy-map tile math & offline backcountry tile pre-cacher
 
-export const OFFLINE_TILE_CACHE_NAME = 'cachedash-offline-v10';
+export const OFFLINE_TILE_CACHE_NAME = 'cachedash-offline-v11';
 
 const TILE_TEMPLATES = {
   street: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
