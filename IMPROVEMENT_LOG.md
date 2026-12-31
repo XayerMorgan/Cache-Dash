@@ -74,6 +74,7 @@
 - **Pass 16–18 Lesson:** In Pass 17, `edit_file` reported `Applied 11 edits (12 replacements)` — the extra 12th replacement injected `checkedInCount === 1` into `startGameLoop()`, caught immediately by live browser verification (`ReferenceError: checkedInCount is not defined`). **New Playbook Rule:** Immediately inspect `edit_file` output whenever `replacements > edits.length` and revert/narrow any unintended multi-match before running tests or committing.
 - **Pass 19–21 Lesson:** Enforcing the Pass 18 Multi-Match Edit Audit rule produced zero duplicate-match defects across all 3 passes (every edit matched 1:1 on the first try), and verifying full JSON backup download (`6,796` bytes) live confirmed end-to-end data portability without touching OS print dialogs. **New Playbook Rule:** For browser-native dialogs that steal focus or cannot be dismissed headlessly (e.g., `window.print()`), verify the generated HTML/CSS via unit tests + confirm trigger button visibility in the live browser without invoking the OS modal.
 - **Pass 22–24 Lesson:** Vite immediately flagged `[INEFFECTIVE_DYNAMIC_IMPORT]` when `src/templates.js` statically imported `src/random_caches.js` while `src/main.js` still dynamically imported it; converting to a static import restored a 100% zero-warning build. **New Playbook Rule:** Treat any Vite/bundler warning (including ineffective dynamic imports) as a build regression and eliminate it in the next commit so `npm run build` stays zero-warning.
+- **Pass 25–27 Lesson:** Extracting all 9 Leaflet tile/icon factories into `src/map_overlays.js` removed 68 net lines from `src/main.js` with zero visual regression verified live (`step_47_shot_1.png`), while the pure `computePbSplitStatus()` function allowed testing target/ahead/behind/even splits in `0.1 ms` before wiring the HUD. **New Playbook Rule:** Keep visual factory modules (icons, layers, print templates) strictly stateless and parameterized by their runtime dependencies (`L`, `settings`) so they remain trivially extractable and side-effect-free.
 
 ---
 
@@ -645,3 +646,42 @@
 1. **Real-Hardware Audio, Camera QR, Print Preview & Native Capacitor Android/iOS QC:** Verify speaker audio/sonar/TTS, physical iPhone Safari compass, live camera QR scanning, printed PDF output, and build/QC the native Android APK (`npx cap sync android && ./gradlew assembleDebug`, currently `UNVERIFIED (missing toolchain)`).
 2. **Modularize `src/map.js`:** Extract Leaflet map initialization, tile layers, overlays, and incremental marker diffing out of `src/main.js` into `src/map.js`.
 3. **Bold Vertical Bet — Split-Time Ghost / Pace Comparison Against Personal Best:** When re-running a course with an existing Personal Best, display a live ahead/behind split indicator (`-14s ahead of PB` / `+8s behind PB`) in the Active HUD!
+
+
+---
+
+## Run 9 (Passes 25–27, Anchor `9b1d6cf` -> `v2.0.0`): Live PB Ghost Split HUD, `src/map_overlays.js` Refactor & `v2.0.0` Milestone Release (2026-12-30)
+
+### Changes Shipped Across Passes 25–27
+1. **Pass 25 (`9c6f027`, `v1.9.1`) — Live Split-Time Ghost / Pace Comparison Against Personal Best:**
+   - Added pure `computePbSplitStatus()` in `src/geo.js` and `#hud-pb-split` in the Active HUD (`PB 0m 34s` before first capture, then live `-14s vs PB` emerald / `On PB pace` / `+8s vs PB` crimson).
+2. **Pass 26 (`2afc094`, `v1.9.2`) — Architectural Refactor (`src/map_overlays.js`):**
+   - Extracted all Leaflet base tile layers and 8 Field Instrument SVG `L.divIcon` factories (`createBaseMapLayers`, `createCustomCacheIcon`, `createCompletedCacheIcon`, `createSequentialCacheIcon`, `createDraftPinIcon`, `createUserDotIcon`, `createAdversaryIcon`, `createHotDropIcon`, `createCaptureBurstIcon`) out of `src/main.js` (`-68` net lines in `src/main.js`).
+3. **Pass 27 (`v2.0.0`) — Milestone Release Sync:**
+   - Bumped `package.json` to **`2.0.0`**, Service Worker & tile precacher to `cachedash-offline-v12`, synced `README.md` + `FAQ.md`, and rebuilt `dist/` post-commit so **`v2.0.0 · <HEAD>`** matches Git 100%.
+
+### Verification Evidence (Run 9 Final)
+- **Unit & Torture Tests:** `29/29` passing in `117.9 ms` (added `computePbSplitStatus` target/ahead/behind/even tests).
+- **Production Build:** `vite build` passes in `159 ms` with **0 warnings** (`geocache@2.0.0`).
+- **Live Browser (`1280x800`):**
+  - Imported 2-cache `Shared Park Dash`, completed Run 1 to establish `PB: 175 pts · 0m 34s`, clicked `Play Again`.
+  - Verified `#hud-pb-split` initially displayed `PB 0m 34s` and updated live after cache #1 to `+3s vs PB` -> `+8s vs PB` (`step_47_shot_1.png`), with all refactored `src/map_overlays.js` pins, beacons, and overlays rendering cleanly and `0` console errors.
+
+### Final Run 9 Scorecard (Anchor `9b1d6cf` -> `v2.0.0`)
+| # | Dimension | Run 9 Baseline (`9b1d6cf`) | Run 9 Final (`v2.0.0`) | Delta | Hard Evidence |
+|---|-----------|----------------------------|------------------------|-------|---------------|
+| 1 | Core Value | 10 | 10 | 0 | Full offline outdoor racing & audio-tour suite now featuring live PB Ghost Split racing (`-14s vs PB` / `+3s vs PB`). |
+| 2 | UX & Flow | 10 | 10 | 0 | Live PB target & split updates automatically on course replays with zero configuration (`step_47_shot_1.png`). |
+| 3 | Visual Craft | 10 | 10 | 0 | Color-coded PB Ghost Split badge (emerald ahead / amber target / crimson behind) + cohesive `src/map_overlays.js` factories. |
+| 4 | Sound & Feedback | 5 | 5 | 0 | Audio math unit-tested; audible speaker/TTS playback remains `UNVERIFIED (headless-blocked)` (hard-capped at 5). |
+| 5 | Performance | 10 | 10 | 0 | `159 ms` zero-warning Vite build, `117.9 ms` for all 29 unit & torture tests, `0` console errors. |
+| 6 | Code & Asset Health | 10 | 10 | 0 | Extracted `src/map_overlays.js` (`-68` net lines in `src/main.js`), 11 focused ES modules, `29/29` tests passing. |
+| 7 | Resilience & Data Safety | 10 | 10 | 0 | SW bumped to `v12`, zero-warning bundle, 29 automated regression & stress tests. |
+| 8 | Accessibility | 9 | 9 | 0 | Text-first PB split labels (`+3s vs PB`, `On PB pace`) never rely on color alone; WCAG focus trap & reduced-motion intact. |
+| 9 | Identity | 10 | 10 | 0 | Complete `v2.0.0` offline-first tactical outdoor field instrument. |
+| 10 | Signature Wow | 10 | 10 | 0 | Racing your own Personal Best ghost split live on the HUD across an auto-optimized 5K loop! |
+
+### Next Run Targets & Bold Bets
+1. **Real-Hardware Audio, Camera QR, Print Preview & Native Capacitor Android/iOS Build:** Verify speaker audio/sonar/TTS, physical iPhone Safari compass, live camera QR scanning, printed PDF output, and run `npx cap sync android && cd android && ./gradlew assembleDebug` once Android SDK is installed (`UNVERIFIED (missing toolchain)`).
+2. **Bold Vertical Bet — Offline Elevation / Climb Profile via Optional GPX `<ele>` Tags:** Parse `<ele>` elevation values when importing `.gpx` tracks and show total elevation gain (`+420 ft`) in the Course Stats chip & Printable Cue Sheet!
+3. **Bold Lateral Bet — Team / Relay Handoff Mode:** Allow a 2-to-4 player local pass-the-phone relay where each captured cache hands off to the next runner and tracks per-leg split times on the Victory screen.
