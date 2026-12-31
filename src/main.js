@@ -43,8 +43,10 @@ import {
   optimizeSequentialRoute,
   computeCourseStats,
   createHotDropWaypoint,
-  getHotDropRemainingSeconds
+  getHotDropRemainingSeconds,
+  computeRemainingRouteMiles
 } from './geo.js';
+import { getHomeLocation, generateRandomCaches } from './random_caches.js';
 import { CACHE_ICONS } from './icons.js';
 import { computeCourseTileUrls, precacheTiles } from './tiles.js';
 import {
@@ -1149,6 +1151,22 @@ export function updateDistanceBadge() {
     scoreBadgeEl.textContent = isTourMode()
       ? 'Guided Tour'
       : `${state.settings.game?.score || 0} / ${getTotalPossibleScore()} pts`;
+  }
+
+  const routeTelEl = document.getElementById('hud-route-telemetry');
+  if (routeTelEl) {
+    if (gameActive && homeLoc) {
+      const walkedMi = state.settings.game?.distanceMiles || 0;
+      const leftMi = computeRemainingRouteMiles(state.caches, {
+        isSequential: !!state.settings.isSequential,
+        home: homeLoc
+      });
+      routeTelEl.hidden = false;
+      routeTelEl.textContent = `${formatDistance(walkedMi)} · ${formatDistance(leftMi)} left`;
+      routeTelEl.title = `Distance covered: ${formatDistance(walkedMi)} · Remaining course: ${formatDistance(leftMi)}`;
+    } else {
+      routeTelEl.hidden = true;
+    }
   }
 
   // --- Adversary HUD & Proximity Alarm ---
@@ -2269,7 +2287,6 @@ async function openQuickScatterModal() {
   const basePts = Math.max(0, parseInt(document.getElementById('scatter-points')?.value, 10) || 10);
   const useMapCenter = !!document.getElementById('scatter-use-map-center')?.checked;
 
-  const { getHomeLocation, generateRandomCaches } = await import('./random_caches.js');
   const mapCenter = map ? map.getCenter() : { lat: 39.09, lng: -96.71 };
   const origin = useMapCenter
     ? { lat: mapCenter.lat, lng: mapCenter.lng }

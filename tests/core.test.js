@@ -16,7 +16,8 @@ import {
   optimizeSequentialRoute,
   computeCourseStats,
   createHotDropWaypoint,
-  getHotDropRemainingSeconds
+  getHotDropRemainingSeconds,
+  computeRemainingRouteMiles
 } from '../src/geo.js';
 import { computeSonarParams, getMasterVolume } from '../src/audio.js';
 import { buildGpxDocument, parseGpxToCaches } from '../src/gpx.js';
@@ -544,4 +545,22 @@ test('buildTemplateCourse generates valid courses for all 4 starter templates an
     assert.equal(built.settings.isSequential, tpl.settings.isSequential);
   }
   assert.throws(() => buildTemplateCourse('nonexistent', 29.89, -98.0, CACHE_ICONS), /Unknown course template/);
+});
+
+test('computeRemainingRouteMiles excludes secured caches and measures from current home position', () => {
+  const caches = [
+    { id: '1', lat: 39.0, lng: -96.7, sequenceNum: 1, checkedInTime: 1000 },
+    { id: '2', lat: 39.01, lng: -96.7, sequenceNum: 2, checkedInTime: null },
+    { id: '3', lat: 39.02, lng: -96.7, sequenceNum: 3, checkedInTime: null }
+  ];
+  const left = computeRemainingRouteMiles(caches, {
+    isSequential: true,
+    home: { lat: 39.0, lng: -96.7 }
+  });
+  // ~0.02 deg lat ~ 1.38 mi
+  assert.ok(left > 1.3 && left < 1.45, `Expected ~1.38 mi remaining, got ${left}`);
+  assert.equal(
+    computeRemainingRouteMiles([{ id: '1', lat: 39.0, lng: -96.7, checkedInTime: 1000 }]),
+    0
+  );
 });

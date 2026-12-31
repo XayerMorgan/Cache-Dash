@@ -294,6 +294,24 @@ export function getHotDropRemainingSeconds(hotDrop, now = Date.now()) {
   return Math.max(0, Math.ceil((hotDrop.expiresAt - now) / 1000));
 }
 
+export function computeRemainingRouteMiles(caches, { isSequential = false, home = null } = {}) {
+  const remaining = (Array.isArray(caches) ? caches : []).filter(
+    (c) => !c.checkedInTime && Number.isFinite(Number(c?.lat)) && Number.isFinite(Number(c?.lng))
+  );
+  if (remaining.length === 0) return 0;
+  if (remaining.length === 1) {
+    if (home && Number.isFinite(home.lat) && Number.isFinite(home.lng)) {
+      return calculateDistanceMiles(home.lat, home.lng, remaining[0].lat, remaining[0].lng);
+    }
+    return 0;
+  }
+  if (isSequential) {
+    const ordered = [...remaining].sort((a, b) => (a.sequenceNum || 0) - (b.sequenceNum || 0));
+    return computeRouteDistanceMiles(ordered, home);
+  }
+  return optimizeSequentialRoute(remaining, home).afterMiles;
+}
+
 export function parseAndValidateGcache(jsonText, crc32Fn) {
   let data;
   try {

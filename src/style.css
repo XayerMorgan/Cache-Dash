@@ -864,6 +864,12 @@ body.designer-open #pre-game-dock {
   color: var(--brand-amber-text);
 }
 
+.hud-badge-route {
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+}
+
 .hud-badge-combo {
   background: var(--brand-crimson);
   color: #ffffff;
