@@ -312,6 +312,34 @@ export function computeRemainingRouteMiles(caches, { isSequential = false, home 
   return optimizeSequentialRoute(remaining, home).afterMiles;
 }
 
+export function computePbSplitStatus({ pbSeconds = 0, elapsedSeconds = 0, securedCount = 0, totalCount = 0 } = {}) {
+  if (!Number.isFinite(pbSeconds) || pbSeconds <= 0 || !Number.isFinite(totalCount) || totalCount <= 0) {
+    return null;
+  }
+  const elapsed = Math.max(0, Math.round(elapsedSeconds || 0));
+  const secured = Math.max(0, Math.min(totalCount, Math.round(securedCount || 0)));
+
+  if (secured === 0) {
+    if (elapsed > pbSeconds) {
+      const over = elapsed - Math.round(pbSeconds);
+      return { state: 'behind', deltaSec: over, label: `+${over}s vs PB` };
+    }
+    const m = Math.floor(pbSeconds / 60);
+    const s = Math.round(pbSeconds % 60);
+    return { state: 'target', deltaSec: 0, label: `PB ${m}m ${s}s` };
+  }
+
+  const expectedSec = Math.round(pbSeconds * (secured / totalCount));
+  const deltaSec = elapsed - expectedSec;
+  if (deltaSec <= -2) {
+    return { state: 'ahead', deltaSec, label: `${deltaSec}s vs PB` };
+  }
+  if (deltaSec >= 2) {
+    return { state: 'behind', deltaSec, label: `+${deltaSec}s vs PB` };
+  }
+  return { state: 'even', deltaSec: 0, label: 'On PB pace' };
+}
+
 export function parseAndValidateGcache(jsonText, crc32Fn) {
   let data;
   try {

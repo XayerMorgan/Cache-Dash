@@ -44,7 +44,8 @@ import {
   computeCourseStats,
   createHotDropWaypoint,
   getHotDropRemainingSeconds,
-  computeRemainingRouteMiles
+  computeRemainingRouteMiles,
+  computePbSplitStatus
 } from './geo.js';
 import { getHomeLocation, generateRandomCaches } from './random_caches.js';
 import { CACHE_ICONS } from './icons.js';
@@ -1049,6 +1050,29 @@ async function startGameLoop(isResume = false) {
         }
       } else {
         comboBadge.hidden = true;
+      }
+    }
+
+    // Live PB Ghost Split Pill (Race Mode when course has a Personal Best)
+    const pbSplitEl = document.getElementById('hud-pb-split');
+    if (pbSplitEl) {
+      const pb = !isTourMode() ? getCoursePersonalBest() : null;
+      const securedNow = state.caches.filter((c) => c.checkedInTime).length;
+      const split = pb
+        ? computePbSplitStatus({
+            pbSeconds: pb.elapsedSeconds,
+            elapsedSeconds: elapsedTotalSeconds,
+            securedCount: securedNow,
+            totalCount: state.caches.length
+          })
+        : null;
+      if (split) {
+        pbSplitEl.hidden = false;
+        pbSplitEl.textContent = split.label;
+        pbSplitEl.classList.remove('ahead', 'behind', 'even', 'target');
+        pbSplitEl.classList.add(split.state);
+      } else {
+        pbSplitEl.hidden = true;
       }
     }
 

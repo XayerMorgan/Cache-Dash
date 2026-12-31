@@ -17,7 +17,8 @@ import {
   computeCourseStats,
   createHotDropWaypoint,
   getHotDropRemainingSeconds,
-  computeRemainingRouteMiles
+  computeRemainingRouteMiles,
+  computePbSplitStatus
 } from '../src/geo.js';
 import { computeSonarParams, getMasterVolume } from '../src/audio.js';
 import { buildGpxDocument, parseGpxToCaches } from '../src/gpx.js';
@@ -563,4 +564,27 @@ test('computeRemainingRouteMiles excludes secured caches and measures from curre
     computeRemainingRouteMiles([{ id: '1', lat: 39.0, lng: -96.7, checkedInTime: 1000 }]),
     0
   );
+});
+
+test('computePbSplitStatus reports target, ahead, behind, and even pace accurately', () => {
+  assert.equal(computePbSplitStatus({ pbSeconds: 0, elapsedSeconds: 10, securedCount: 1, totalCount: 4 }), null);
+
+  const target = computePbSplitStatus({ pbSeconds: 120, elapsedSeconds: 15, securedCount: 0, totalCount: 4 });
+  assert.equal(target.state, 'target');
+  assert.equal(target.label, 'PB 2m 0s');
+
+  // Halfway (2/4) expected at 60s; at 46s -> -14s ahead
+  const ahead = computePbSplitStatus({ pbSeconds: 120, elapsedSeconds: 46, securedCount: 2, totalCount: 4 });
+  assert.equal(ahead.state, 'ahead');
+  assert.equal(ahead.label, '-14s vs PB');
+
+  // Halfway (2/4) expected at 60s; at 68s -> +8s behind
+  const behind = computePbSplitStatus({ pbSeconds: 120, elapsedSeconds: 68, securedCount: 2, totalCount: 4 });
+  assert.equal(behind.state, 'behind');
+  assert.equal(behind.label, '+8s vs PB');
+
+  // Within 1s of expected -> even
+  const even = computePbSplitStatus({ pbSeconds: 120, elapsedSeconds: 61, securedCount: 2, totalCount: 4 });
+  assert.equal(even.state, 'even');
+  assert.equal(even.label, 'On PB pace');
 });
